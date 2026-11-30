@@ -396,7 +396,9 @@ export function MarketTab({ onOpen, onOpenFund, watchCodes }) {
 							},
 							h("span", { className: "lkb-name" }, s.name),
 							h("span", { className: "lkb-code" }, s.code),
-							h("span", { className: "lkb-pill", style: { padding: "1px 8px", fontSize: 10 } }, s.board + "板"),
+							// 个股标签用「N天M板」（累计板数，同同花顺涨停池 high_days）；
+							// 梯队 chip 用的 s.board 是连续板数，两者不是一回事。
+							h("span", { className: "lkb-pill", style: { padding: "1px 8px", fontSize: 10 } }, s.boardLabel ?? s.board + "板"),
 							h("span", { className: "lkb-code", style: { marginLeft: "auto" } }, s.industry ?? "")
 						)
 					)

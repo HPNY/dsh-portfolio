@@ -105,6 +105,9 @@ export function SentimentCard() {
 			h("b", { className: b !== null ? clsB : "" }, fmtInt(b))
 		);
 	const breadthBar = up !== null && down !== null && up + down > 0 ? Math.round((up / (up + down)) * 1000) / 10 : void 0;
+	// 口径提示:主源是全市场快照(沪深京 + ST),与同花顺「A股市场页」一致。
+	// 上游全挂时退回东财池子/涨跌分布,那两路都不含 ST,数字会偏小,必须标出来。
+	const degraded = senti !== null && typeof senti.source === "string" && senti.source !== "snapshot";
 	const cell = (label, valueNode, opts = {}) =>
 		h(
 			"div",
@@ -167,9 +170,14 @@ export function SentimentCard() {
 				cell(
 					"上涨 / 下跌",
 					pairValue(up, down, "lkb-up", "lkb-down"),
-					{ bar: breadthBar, title: `上涨 ${up ?? dash} 家 / 下跌 ${down ?? dash} 家` }
+					{
+						bar: breadthBar,
+						title: `上涨 ${up ?? dash} 家 / 下跌 ${down ?? dash} 家（沪深京全部 A 股，含 ST，不含停牌）`,
+					}
 				),
-				cell("涨停 / 跌停", pairValue(limitUp, limitDown, "lkb-up", "lkb-down"), { title: `涨停 ${limitUp ?? dash} 家 / 跌停 ${limitDown ?? dash} 家` }),
+				cell("涨停 / 跌停", pairValue(limitUp, limitDown, "lkb-up", "lkb-down"), {
+					title: `涨停 ${limitUp ?? dash} 家 / 跌停 ${limitDown ?? dash} 家（含 ST、含北交所，口径同同花顺 A股市场页）`,
+				}),
 				cell("炸板", h("span", { className: "lkb-tValue" }, fmtInt(broken)), { title: "炸板:曾触及涨停后回落的家数" }),
 				cell(
 					"封板率",
@@ -177,7 +185,14 @@ export function SentimentCard() {
 					{ title: "封板率 = 涨停 / (涨停 + 炸板)" }
 				),
 				cell("最高板", h("span", { className: "lkb-tValue" }, maxBoard !== null && maxBoard > 0 ? maxBoard + "板" : dash), { title: "当日最高连板数" })
-			)
+			),
+			degraded
+				? h(
+						"div",
+						{ className: "lkb-status", style: { padding: "2px 8px 0", fontSize: 10 } },
+						"数据源降级：当前口径不含 ST / 北交所，家数可能偏少"
+					)
+				: null
 		)
 	);
 }
