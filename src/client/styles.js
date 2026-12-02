@@ -370,9 +370,13 @@ body[data-ds-dark-theme] .lkb-progressBar{background:#6378dc}
 .lkb-kTip .ma5{color:#e8590c}
 .lkb-kTip .ma10{color:#4263eb}
 .lkb-kTip .ma20{color:#9c36b5}
+.lkb-kTip .ma30{color:#2f9e44}
+.lkb-kTip .ma60{color:#0c8599}
 body[data-ds-dark-theme] .lkb-kTip{background:#3a3a3c;border-color:#ffffff1f;box-shadow:0 8px 28px #00000066}
 body[data-ds-dark-theme] .lkb-kTip b,body[data-ds-dark-theme] .lkb-kTip .tipDate{color:#f1f1f2}
-.lkb-kwrap{position:relative}
+/* 图面可以按住横拖平移，光标提示可抓取 */
+.lkb-kwrap{position:relative;cursor:crosshair;touch-action:pan-y}
+.lkb-kwrap:active{cursor:grabbing}
 /* ---- K 线工具条：左侧均线图例，右侧缩放/平移/复位/空心切换 ----
    语言统一：图例是 .lkb-chip 同族的浅底药丸（色只落在名字上），工具条是
    .lkb_tabTrack 那套「一条浅底轨 + 无边框文字按钮 + 激活白底浮起」的分段控件。
@@ -386,6 +390,8 @@ body[data-ds-dark-theme] .lkb-kTip b,body[data-ds-dark-theme] .lkb-kTip .tipDate
 .lkb-kleg.ma5 .lkb-klegName{color:#e8590c}
 .lkb-kleg.ma10 .lkb-klegName{color:#4263eb}
 .lkb-kleg.ma20 .lkb-klegName{color:#9c36b5}
+.lkb-kleg.ma30 .lkb-klegName{color:#2f9e44}
+.lkb-kleg.ma60 .lkb-klegName{color:#0c8599}
 .lkb-ktools{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;padding:3px;border-radius:13px;background:#f2f3f5;border:1px solid #0000000a}
 .lkb-kseg{display:inline-flex;align-items:center;gap:2px}
 .lkb-ksep{width:1px;height:14px;background:#0000001f;flex:none}
@@ -393,6 +399,8 @@ body[data-ds-dark-theme] .lkb-kTip b,body[data-ds-dark-theme] .lkb-kTip .tipDate
 .lkb-kbtn:hover:not(:disabled){background:#ffffffb3;color:#3b5bdb}
 .lkb-kbtn:disabled{opacity:.34;cursor:default}
 .lkb-kbtn[data-active="true"]{background:#fff;color:#3b5bdb;font-weight:600;box-shadow:0 1px 2px #10182814,0 0 0 1px #3b5bdb1f}
+/* 空心/实心改成一根 K 线小图标后，按钮要方一点、留白紧一点，图标才不飘 */
+.lkb-kbtnIcon{display:inline-flex;align-items:center;justify-content:center;padding:4px 7px;line-height:0}
 body[data-ds-dark-theme] .lkb-klegend .lkb-kleg{background:#ffffff12}
 body[data-ds-dark-theme] .lkb-kleg b{color:#f1f1f2}
 body[data-ds-dark-theme] .lkb-ktools{background:#1b1b1d;border-color:#ffffff14;box-shadow:inset 0 1px 2px #00000080}

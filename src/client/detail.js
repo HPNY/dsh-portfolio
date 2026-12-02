@@ -10,6 +10,8 @@ const MA_DEFS = [
 	{ n: 5, color: "#e8590c" },
 	{ n: 10, color: "#4263eb" },
 	{ n: 20, color: "#9c36b5" },
+	{ n: 30, color: "#2f9e44" },
+	{ n: 60, color: "#0c8599" },
 ];
 
 function maSeries(closes, n) {
@@ -115,15 +117,28 @@ export function klineZoomSpan(span, dir, total) {
 	for (const z of ladder) if (z > cur) return z;
 	return n;
 }
-/** 平移一步的根数：半个窗口，最少 1 根。 */
-export function klinePanStep(count) {
-	return Math.max(1, Math.round((Math.round(Number(count)) || 1) / 2));
+/** 平移一步的根数：一次一根（与雪球/同花顺一致，一格一格挪）。
+ *  长按按钮会连发，鼠标按住图面横拖也能连续平移，所以单步只走一根不嫌慢。 */
+export function klinePanStep() {
+	return 1;
+}
+
+/** 空心 / 实心按钮上的 K 线小图标：一根影线 + 一个实体（空心时只描边）。 */
+export function klineStyleIcon(hollow) {
+	return h(
+		"svg",
+		{ width: 13, height: 13, viewBox: "0 0 14 14", "aria-hidden": "true", focusable: "false", style: { display: "block" } },
+		h("line", { x1: 7, x2: 7, y1: 1, y2: 13, stroke: "currentColor", strokeWidth: 1.2 }),
+		h("rect", { x: 4, y: 3.5, width: 6, height: 7, rx: 0.8, fill: hollow ? "none" : "currentColor", stroke: "currentColor", strokeWidth: hollow ? 1.2 : 0 })
+	);
 }
 
 // 日K/周K/月K + 均线 + 成交量 + 右侧价格轴。
 function KlineChart({ klines, period }) {
 	const [hover, setHover] = useState(null);
 	const kwrapRef = useRef(null);
+	// 图面横拖平移：按下记录起点与当时的右端索引，拖动超过 3px 才认，避免和悬停打架。
+	const dragRef = useRef(null);
 	// 可视窗口：根数 span 与右端 end（null = 跟随最新），外加空心 / 实心。
 	// 换周期时父组件用 key=period 重挂本组件，这三项自然回到默认。
 	const [span, setSpan] = useState(() => klineDefaultSpan(period));
@@ -135,8 +150,41 @@ function KlineChart({ klines, period }) {
 	const VOL_H = 52;
 	const H = PRICE_H + GAP + VOL_H;
 	const AXIS_W = 46;
+	// 根数在早退之前就算出来：下面长按连发那几个 hook 必须先于 early return 调用，
+	// 否则首屏 klines 为空（走 early return，少调 3 个 hook）、数据到达后多调 3 个，
+	// React 会抛 #310「Rendered more hooks than during the previous render」整块白屏。
+	const n = Array.isArray(klines) ? klines.length : 0;
+	// 一次一根平移：单击走一根，长按 ‹ › 连发，按住图面横拖也能连续平移。
+	// 用 setEnd 的函数式更新，连发时每次都读到最新的 end，不会因为闭包旧值卡住。
+	const stepPan = (delta) => {
+		const step = klinePanStep() * delta;
+		setEnd((cur) => {
+			const w = klineWindow(span, cur, n);
+			const next = Math.min(n - 1, Math.max(w.count - 1, w.end + step));
+			return next >= n - 1 ? null : next;
+		});
+	};
+	const holdRef = useRef(null);
+	const suppressRef = useRef(false);
+	const stopHold = () => {
+		const rec = holdRef.current;
+		holdRef.current = null;
+		if (rec === null) return;
+		if (rec.timer !== null) clearTimeout(rec.timer);
+		if (rec.iv !== null) clearInterval(rec.iv);
+	};
+	const startHold = (delta) => {
+		stopHold();
+		stepPan(delta);
+		const rec = { timer: null, iv: null };
+		// 先等 360ms 确认是长按，再每 70ms 走一根；短按不会连发。
+		rec.timer = setTimeout(() => {
+			rec.iv = setInterval(() => stepPan(delta), 70);
+		}, 360);
+		holdRef.current = rec;
+	};
+	useEffect(() => () => stopHold(), []);
 	if (!Array.isArray(klines) || klines.length < 2) return h("div", { className: "lkb-empty" }, "暂无K线数据");
-	const n = klines.length;
 	const win = klineWindow(span, end, n);
 	const view = klines.slice(win.start, win.end + 1);
 	const count = view.length;
@@ -179,6 +227,19 @@ function KlineChart({ klines, period }) {
 	const onMove = (e) => {
 		const rect = e.currentTarget.getBoundingClientRect();
 		if (rect.width <= 0) return;
+		const drag = dragRef.current;
+		if (drag !== null) {
+			const dx = e.clientX - drag.x;
+			// 拖过 3px 才算拖动：否则轻微抖动会把十字光标吃掉。
+			if (!drag.moved && Math.abs(dx) < 3) return;
+			drag.moved = true;
+			// 向右拖 = 往回看历史（窗口左移），与「抓着图往右拉」的直觉一致。
+			const bars = Math.round(dx / Math.max(1, rect.width / Math.max(1, drag.count)));
+			const next = Math.min(n - 1, Math.max(drag.count - 1, drag.end - bars));
+			setEnd(next >= n - 1 ? null : next);
+			setHover(null);
+			return;
+		}
 		const vx = (e.clientX - rect.left) / rect.width * W;
 		const i = Math.min(Math.max(Math.floor(vx / step), 0), count - 1);
 		setHover({ i, x: e.clientX - rect.left, y: e.clientY - rect.top });
@@ -187,13 +248,47 @@ function KlineChart({ klines, period }) {
 	const axisTicks = priceAxisTicks(min, max, 4, PRICE_H - 8, 4);
 	const ticks = [...new Set(Array.from({ length: 6 }, (_, k) => win.start + Math.round(k * (count - 1) / 5)))];
 	const tipW = 168;
-	const tipH = 196;
+	const tipH = 228; // 均线从 3 条增到 5 条，提示卡多两行
 	const wrapW = kwrapRef.current !== null && kwrapRef.current.clientWidth > 0 ? kwrapRef.current.clientWidth : W;
 	const tipLeft = hover === null ? 0 : hover.x + 14 + tipW > wrapW ? Math.max(0, hover.x - 14 - tipW) : hover.x + 14;
 	const tipTop = hover === null ? 0 : hover.y + 14 + tipH > H ? Math.max(0, hover.y - 14 - tipH) : hover.y + 14;
-	const panStep = klinePanStep(count);
 	const atStart = win.start <= 0;
 	const atEnd = win.end >= n - 1;
+	const panBtn = (delta, glyph, title) =>
+		h("button", {
+			className: "lkb-kbtn",
+			title,
+			"aria-label": title,
+			disabled: delta < 0 ? atStart : atEnd,
+			onMouseDown: (e) => {
+				if (e.button !== 0) return;
+				e.preventDefault();
+				suppressRef.current = true;
+				startHold(delta);
+			},
+			onClick: () => {
+				// 鼠标按下时已经走过一根，click 不再重复；键盘回车走这里。
+				if (suppressRef.current) {
+					suppressRef.current = false;
+					return;
+				}
+				stepPan(delta);
+			},
+			onKeyDown: (e) => {
+				if (e.key !== "Enter" && e.key !== " ") return;
+				e.preventDefault();
+				suppressRef.current = false;
+				stepPan(delta);
+			},
+			// 松手 / 指针移出按钮就停连发；指针移出时还要补一次 click 的抑制，
+			// 否则松手落在按钮外会漏掉那个 click，下一按反而被吞掉。
+			onMouseUp: stopHold,
+			onMouseLeave: () => {
+				stopHold();
+				suppressRef.current = false;
+			},
+			onBlur: stopHold
+		}, glyph);
 	// 图例做成小药丸（与市场页 .lkb-chip 一族同语言），颜色只落在药丸上，
 	// 不再是一排裸色小字——裸字在白色卡片里太散，和旁边的控件也连不成组。
 	const legend = MA_DEFS.map((d, mi) => {
@@ -228,30 +323,46 @@ function KlineChart({ klines, period }) {
 				h(
 					"span",
 					{ className: "lkb-kseg" },
-					h("button", { className: "lkb-kbtn", title: "往前看一段", disabled: atStart, onClick: () => setEnd(Math.max(win.count - 1, win.end - panStep)) }, "‹"),
-					h("button", {
-						className: "lkb-kbtn",
-						title: "往后看一段",
-						disabled: atEnd,
-						onClick: () => {
-							const next = Math.min(n - 1, win.end + panStep);
-							// 挪到最右端就回到「跟随最新」，让新 K 线自动接上。
-							setEnd(next >= n - 1 ? null : next);
-						}
-					}, "›")
+					panBtn(-1, "‹", "往前移一根（按住连发，也可在图上横拖）"),
+					panBtn(1, "›", "往后移一根（按住连发，也可在图上横拖）")
 				),
 				h("span", { className: "lkb-ksep" }),
 				h(
 					"span",
 					{ className: "lkb-kseg" },
 					h("button", { className: "lkb-kbtn", title: "复位到默认区间", onClick: () => { setSpan(klineDefaultSpan(period)); setEnd(null); } }, "⟲"),
-					h("button", { className: "lkb-kbtn", "data-active": hollow ? "true" : "false", title: "切换空心 / 实心 K 线", onClick: () => setHollow((v) => !v) }, hollow ? "空心" : "实心")
+					// 空心 / 实心不再写文字，用一根 K 线小图标表达当前画法（与雪球一致）：
+					// 实心 = 图标填充，空心 = 图标只描边。
+					h("button", {
+						className: "lkb-kbtn lkb-kbtnIcon",
+						"data-active": hollow ? "true" : "false",
+						title: hollow ? "当前：空心 K 线，点击切回实心" : "当前：实心 K 线，点击切成空心",
+						"aria-label": hollow ? "切换为实心 K 线" : "切换为空心 K 线",
+						"aria-pressed": hollow ? "true" : "false",
+						onClick: () => setHollow((v) => !v)
+					}, klineStyleIcon(hollow))
 				)
 			)
 		),
 		h(
 			"div",
-			{ className: "lkb-kwrap", ref: kwrapRef, onMouseMove: onMove, onMouseLeave: () => setHover(null) },
+			{
+				className: "lkb-kwrap",
+				ref: kwrapRef,
+				onMouseMove: onMove,
+				onMouseLeave: () => {
+					dragRef.current = null;
+					setHover(null);
+				},
+				// 按住图面左右拖 = 连续平移：按像素折算成根数，拖过一格走一根。
+				onMouseDown: (e) => {
+					if (e.button !== 0) return;
+					dragRef.current = { x: e.clientX, end: win.end, count: win.count, moved: false };
+				},
+				onMouseUp: () => {
+					dragRef.current = null;
+				}
+			},
 			h(
 				"svg",
 				{ viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", style: { width: "100%", height: H, display: "block" } },

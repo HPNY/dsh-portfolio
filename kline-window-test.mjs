@@ -65,10 +65,15 @@ console.log("== ③ 缩放阶梯 ==");
 
 console.log("== ④ 平移步长 ==");
 {
-	assert.equal(klinePanStep(60), 30, "半个窗口");
-	assert.equal(klinePanStep(1), 1, "至少 1 根");
+	// 用户 m01920：「左移右移改为 1 个 1 个 K 线移动」——单击一格只走一根。
+	// 长按连发与图面横拖都是在这根的基础上重复，不需要更大的步长。
+	assert.equal(klinePanStep(60), 1, "一次一根");
+	assert.equal(klinePanStep(1), 1, "数据很少也是一根");
 	assert.equal(klinePanStep(0), 1, "0 也不崩");
 	assert.equal(klinePanStep(undefined), 1, "缺参不崩");
+	assert.match(detailSrc, /const stepPan = \(delta\) => \{/, "平移走 stepPan");
+	assert.match(detailSrc, /setInterval\(\(\) => stepPan\(delta\), 70\)/, "长按连发");
+	assert.match(detailSrc, /dragRef\.current = \{ x: e\.clientX, end: win\.end, count: win\.count, moved: false \}/, "图面可横拖");
 }
 
 console.log("== ⑤ 渲染接线 ==");
@@ -80,6 +85,12 @@ console.log("== ⑤ 渲染接线 ==");
 	assert.match(detailSrc, /view\.map\(\(_, i\) => \{/, "蜡烛按窗口切片渲染");
 	assert.match(detailSrc, /fill: hollow \? "none" : color/, "空心模式只描边");
 	assert.match(detailSrc, /setHollow\(\(v\) => !v\)/, "空心/实心可切换");
+	// 用户 m01920：按钮不写「空心/实心」文字，改画一根 K 线小图标（与雪球一致）。
+	assert.match(detailSrc, /function klineStyleIcon\(hollow\)/, "图标是个纯函数");
+	assert.match(detailSrc, /klineStyleIcon\(hollow\)/, "按钮用图标渲染");
+	assert.ok(!/hollow \? "空心" : "实心"/.test(detailSrc), "按钮上不再出现空心/实心文字");
+	assert.match(detailSrc, /\{ n: 30, color: "#2f9e44" \}/, "加了 MA30");
+	assert.match(detailSrc, /\{ n: 60, color: "#0c8599" \}/, "加了 MA60");
 	assert.match(detailSrc, /setSpan\(klineDefaultSpan\(period\)\); setEnd\(null\);/, "复位按钮回到默认区间");
 	assert.match(detailSrc, /setEnd\(next >= n - 1 \? null : next\)/, "平移回最新端要恢复跟随");
 	assert.match(detailSrc, /const kCount = \/\^m\\d\+\$\/\.test\(period\) \? 320 : 300/, "多拉一些历史供平移");

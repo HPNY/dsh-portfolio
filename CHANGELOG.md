@@ -3,6 +3,29 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.27.2] - 2026-12-02
+
+K 线平移与均线的交互细化。用户的原话是「建议左移右移改为1个1个K线移动，支持长按横移，以及均线添加30日和60日均线，将空心实心按钮可以和雪球一样，使用K线icon进行替换」。
+
+0.27.0 的平移是「一次半个窗口」，看盘时常常一步就跳过了想看的那几天；均线只有 MA5/10/20，长周期的趋势看不出来；空心/实心按钮写的是中文文字，占地方也和雪球的图标语言不一样。
+
+### Changed
+
+- **平移改为一根一根**：`klinePanStep()` 不再接收窗口根数、恒返回 1，`‹`/`›` 单击各挪一根；`stepPan(delta)` 改成 `setEnd` 的函数式更新，连发时每次读最新 `end`，不会因闭包旧值卡住。
+- **长按连发**：按住 `‹`/`›` 360ms 后每 70ms 走一根（`holdRef` 存 timer/interval，`stopHold` 在 mouseup/mouseleave/blur 与卸载时清掉）；短按不会误触连发。
+- **图面横拖平移**：在 K 线图面上按下拖动超过 3px 才认（`dragRef` 记录起点 `clientX`、按下时的 `end` 与 `count`），向右拖看更早的历史、向左拖回来，与悬停十字光标互不打架。
+- **均线加 MA30 / MA60**：`MA_DEFS` 从 3 条扩到 5 条（新增 `{ n: 30, color: "#2f9e44" }`、`{ n: 60, color: "#0c8599" }`），均线计算、纵轴范围、图例、提示卡全部自动跟随；提示卡高度 `tipH` 从 196 调到 228 以容纳多出的两行。
+- **空心/实心按钮改成 K 线图标**：新增纯函数 `klineStyleIcon(hollow)` 画一根 13×13 的小 K 线（影线 + 实体矩形），实心时实体填充、空心时 `fill: none` 只描边；按钮上不再出现「空心/实心」文字，`title` / `aria-pressed` / `data-active` 仍然描述当前状态。
+
+### Fixed
+
+- **切到日K 整个面板白屏（React #310）**：新增的 `holdRef` / `suppressRef` / `useEffect` 写在了 `KlineChart` 的 `if (!Array.isArray(klines) || klines.length < 2) return ...` 早退**之后**——首屏没有 K 线时少调 3 个 hook，数据到达后多调 3 个，React 直接抛「Rendered more hooks than during the previous render」并让整个 slot 崩溃。修法是把 `n` 的计算、`stepPan`、长按三件套与清理 effect 整段上移到早退之前，早退之后只留渲染用的派生值。
+
+### Tests
+
+- `kline-window-test.mjs` 第 ④⑤ 节更新：断言 `klinePanStep()` 恒为 1、`stepPan` 走函数式 `setEnd`、长按是 `setInterval(() => stepPan(delta), 70)`、`dragRef.current = { x: e.clientX, end: win.end, count: win.count, moved: false }`、`klineStyleIcon(hollow)` 存在且按钮不再有「空心/实心」文字、`MA_DEFS` 含 30/60。
+- 29 个套件全部通过（59.8s），`npm run check` 全绿，`npm run build` 产出 `lib/client.js` 307.6kb。
+- 浏览器实测（Edge 1600×1000，sz000800 日K）：工具条 6 个按钮（＋/－/‹/›/⟲/K线图标，图标按钮 `svg: true`、`data-active="false"`）；图例 5 条 `MA5 6.17 / MA10 6.18 / MA20 6.17 / MA30 6.24 / MA60 6.18`；单击 ‹ 两次 `10-23 → 10-22 → 10-21`（确实一根一根）；按住 ‹ 1.5s `10-21 → 09-18`（约 23 根，连发生效）；图面右拖 `09-18 → 09-02`；点图标切空心后 60 根蜡烛全部 `fill="none"` 且带描边、图标自身也变 `fill="none"`；提示卡显示 5 条均线；console 无任何错误。
 ## [0.27.1] - 2026-12-02
 
 详情页控件视觉统一。用户的原话是「这个均线信息，K线按钮，自选和价格预警按钮腰和插件内其他显示风格统一，目前过于突兀了」。
