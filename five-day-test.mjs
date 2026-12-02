@@ -37,11 +37,11 @@ function extractFunction(src, name) {
 	return new Function(`${src.slice(start, end)}\nreturn ${name};`)();
 }
 
-// 三个纯函数都依赖 MINUTE_SLOTS / minutePlotPoints / minuteVolumeBars，一起求值。
+// 这几个纯函数都依赖 MINUTE_SLOTS / minutePlotPoints / minuteVolumeBars，一起求值。
 const helpers = new Function(
-	`const MINUTE_SLOTS = 241;\n${bundle.slice(bundle.indexOf("function minuteSlotIndex("), bundle.indexOf("var MINUTE_TICKS"))}\n${bundle.slice(bundle.indexOf("function minutePlotPoints("), bundle.indexOf("function MinuteChart("))}\n${bundle.slice(bundle.indexOf("function fiveDaySeries("), bundle.indexOf("function MinuteChart("))}\nreturn { fiveDaySeries, fiveDayAxis, minutePlotPoints };`
+	`const MINUTE_SLOTS = 241;\n${bundle.slice(bundle.indexOf("function minuteSlotIndex("), bundle.indexOf("var MINUTE_TICKS"))}\n${bundle.slice(bundle.indexOf("function minutePlotPoints("), bundle.indexOf("function MinuteChart("))}\n${bundle.slice(bundle.indexOf("function fiveDaySeries("), bundle.indexOf("function MinuteChart("))}\nreturn { fiveDaySeries, fiveDayAxis, fiveDayDateLabel, fiveDaySpansYear, minutePlotPoints };`
 )();
-const { fiveDaySeries, fiveDayAxis } = helpers;
+const { fiveDaySeries, fiveDayAxis, fiveDayDateLabel, fiveDaySpansYear } = helpers;
 
 console.log("== ① 客户端走专用路由，不再用 m5day 拉 K 线 ==");
 {
@@ -164,6 +164,32 @@ console.log("== ④ /fiveday 路由：5 天正序 + prec 作基准 ==");
 	await route.handler(badReq, badRes);
 	assert.equal(badRes.statusCode, 400);
 	assert.match(JSON.parse(badRes.body).error, /缺少参数 code/);
+}
+
+console.log("== ⑤ 日期带年份：提示卡一律带，横轴只在跨年时带 ==");
+{
+	// 跨年是五日窗口的常态（12-31 → 01-02 就在 5 天里），提示卡不带年份会有歧义。
+	assert.equal(fiveDayDateLabel("20261231", true), "2026-12-31", "8 位数字补出年份");
+	assert.equal(fiveDayDateLabel("2026-12-31", true), "2026-12-31", "已带分隔符的原样");
+	assert.equal(fiveDayDateLabel("20261231", false), "12-31", "不跨年时横轴仍是月-日");
+	assert.equal(fiveDayDateLabel("2026-12-31", false), "12-31", "短格式对两种输入一致");
+	assert.equal(fiveDayDateLabel("", true), "", "空日期不崩");
+	assert.equal(fiveDayDateLabel(null, true), "", "null 不崩");
+	assert.equal(fiveDayDateLabel("bad", true), "bad", "认不出就原样返回，不硬造年份");
+
+	// 横轴要不要补年份，由这 5 天是否跨年决定
+	assert.equal(fiveDaySpansYear([{ date: "20261226" }, { date: "20261229" }, { date: "20261230" }, { date: "20261231" }, { date: "20261231" }]), false, "同一年的 5 天不必补年份");
+	assert.equal(fiveDaySpansYear([{ date: "20261230" }, { date: "20261231" }, { date: "20270102" }, { date: "20270105" }, { date: "20270106" }]), true, "跨到 2027 就要补");
+	assert.equal(fiveDaySpansYear([{ date: "2026-12-31" }, { date: "2027-01-02" }]), true, "带分隔符的日期同样能判");
+	assert.equal(fiveDaySpansYear([]), false, "空窗口不算跨年");
+	assert.equal(fiveDaySpansYear(null), false, "null 也安全");
+
+	// 接线：提示卡与横轴各自用对口径，且五日档不再借用分时图的 minuteDateLabel
+	assert.match(detailSrc, /fiveDayDateLabel\(hb\.date, true\)/, "五日提示卡要带年份");
+	assert.match(detailSrc, /fiveDayDateLabel\(d\.date, axisYear\)/, "五日横轴按跨年与否决定");
+	assert.match(detailSrc, /const axisYear = fiveDaySpansYear\(days\)/, "横轴年份开关来自 fiveDaySpansYear");
+	const tip = detailSrc.slice(detailSrc.indexOf("function FiveDayChart("), detailSrc.indexOf("function FflowChart("));
+	assert.ok(!/minuteDateLabel\(hb\.date\)/.test(tip), "五日提示卡不该再用不带年份的 minuteDateLabel");
 }
 
 console.log("\n五日分时图测试全部通过");

@@ -52,7 +52,7 @@
 
 ## 功能亮点
 
-- 📈 **实时行情与大盘指数** — 上证 / 深成 / 创业板 / 科创50，13 项实时指标；个股详情（整页详情 / 浮窗对比 / **悬停预览**）带**盘中实时刷新**的当日分时图、**雪球式五日分时**（5 天连成一条折线、日分隔虚线、以窗口前一日收盘为 0% 的对称百分比轴、逐分钟量柱、每天一个日期刻度）、日/周/月/5分/30分前复权 K 线（MA5/10/20/30/60 + 成交量 + 十字光标，均线图例可点开关；**日/周/月/季的悬浮详细信息带完整年份**，分钟档仍是「月-日 时:分」）、主力资金流向柱状图、F10 财务摘要。
+- 📈 **实时行情与大盘指数** — 上证 / 深成 / 创业板 / 科创50，13 项实时指标；个股详情（整页详情 / 浮窗对比 / **悬停预览**）带**盘中实时刷新**的当日分时图、**雪球式五日分时**（5 天连成一条折线、日分隔虚线、以窗口前一日收盘为 0% 的对称百分比轴、逐分钟量柱、每天一个日期刻度；**悬停提示带完整年份**，横轴只在窗口跨年时才补年份）、日/周/月/5分/30分前复权 K 线（MA5/10/20/30/60 + 成交量 + 十字光标，均线图例可点开关；**日/周/月/季的悬浮详细信息带完整年份**，分钟档仍是「月-日 时:分」）、主力资金流向柱状图、F10 财务摘要。
 - ⭐ **自选股 + 持仓盈亏 + 价格预警** — 分组管理，按持仓成本实时计算浮动盈亏与收益率；行内设置「涨到 / 跌破 / 涨跌幅达到」阈值，交易时段自动盯盘，触发后 toast + 浏览器通知 + 蜂鸣。
 - ↕️ **表格排序与自定义顺序** — 自选与基金表格都支持点表头按列排序（升序 / 降序 / 取消），也支持**拖拽行**排成你自己的顺序，顺序存到服务端，重开页面仍在。见[排序与自定义顺序](#排序与自定义顺序)。
 - 🔍 **选股器** — 四种模式：13 项技术信号加权评分排序、7 个预设策略的并行交集（交叉选股）、35 个量化因子组合（5 个因子预设），以及从 7×24 快讯提取热点的事件驱动；信号与因子定义集中在服务端，界面按元数据自动渲染。
@@ -261,7 +261,7 @@ ln -s "<本包路径>" "$DSH_HOME/profiles/web/node_modules/dsh-portfolio"
 
 - 入口与骨架：`entry.js`（slot 注册）、`panel.js`（页面骨架 / 页签 / 整页详情 / 浮窗）、`styles.js`（全部样式，含容器查询断点）、`core.js`（API 常量、请求封装、主题、通知）
 - 七个页签：`indices-tab.js`、`market-tab.js`、`watchlist-tab.js`（汇总条的市值/成本/浮动盈亏/今日参考盈亏由纯函数 `positionSummaryNums` 一次算清，昨收缺失的行不计入今日盈亏）、`screener-tab.js`、`news-tab.js`、`analysis-tab.js`、`otc-fund-tab.js`（汇总条的昨日参考盈亏直接渲染 Host 给的 `summary.fundYesterdayPnl/Pct/Date`，客户端不自己乘份额）
-- 详情与交互：`detail.js`（个股，三档变体 page/rail/preview；分时图的时隙映射 `minuteSlotIndex`、全天刻度 `MINUTE_TICKS`、过滤与差分 `minutePlotPoints` / `minuteVolumeBars` 都是纯函数，由 `minute-axis-test.mjs` 单测；五日图的跨日拼接 `fiveDaySeries` 与对称百分比轴 `fiveDayAxis` 由 `five-day-test.mjs` 单测；K 线可视窗口 `klineWindow` / 缩放阶梯 `klineZoomSpan` / 平移步长 `klinePanStep` / 默认区间 `klineDefaultSpan` / 空心图标 `klineStyleIcon` / 提示卡日期 `klineDateLabel`（按周期决定带不带年份），以及均线开关 `maOn` 的状态与联动、样式热重载覆盖注入，由 `kline-window-test.mjs` 单测）、`fund-detail.js`（基金，同套变体）、`hover-preview.js`（悬停预览，延迟/宽限/单例/指针定位）、`table-sort.js` + `table-sort-core.js`（表头排序与拖拽自定义顺序）、`settings.js`（全局设置）、`sentiment.js`（情绪温度计）、`star.js`、`icon.js`
+- 详情与交互：`detail.js`（个股，三档变体 page/rail/preview；分时图的时隙映射 `minuteSlotIndex`、全天刻度 `MINUTE_TICKS`、过滤与差分 `minutePlotPoints` / `minuteVolumeBars` 都是纯函数，由 `minute-axis-test.mjs` 单测；五日图的跨日拼接 `fiveDaySeries`、对称百分比轴 `fiveDayAxis` 与日期口径 `fiveDayDateLabel` / `fiveDaySpansYear` 由 `five-day-test.mjs` 单测；K 线可视窗口 `klineWindow` / 缩放阶梯 `klineZoomSpan` / 平移步长 `klinePanStep` / 默认区间 `klineDefaultSpan` / 空心图标 `klineStyleIcon` / 提示卡日期 `klineDateLabel`（按周期决定带不带年份），以及均线开关 `maOn` 的状态与联动、样式热重载覆盖注入，由 `kline-window-test.mjs` 单测）、`fund-detail.js`（基金，同套变体）、`hover-preview.js`（悬停预览，延迟/宽限/单例/指针定位）、`table-sort.js` + `table-sort-core.js`（表头排序与拖拽自定义顺序）、`settings.js`（全局设置）、`sentiment.js`（情绪温度计）、`star.js`、`icon.js`
 - `react.js` — 极薄的 React 适配层（由宿主注入 React）
 
 ### 选股模块

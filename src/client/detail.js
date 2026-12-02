@@ -638,6 +638,30 @@ export function fiveDayAxis(prices, ref) {
 	return { base, range, min: base * (1 - range), max: base * (1 + range) };
 }
 
+/** 五日图的日期口径。提示卡一律带年份：5 天窗口很容易跨年（12-31 → 01-02），
+ *  只写「12-31」认不出是哪一年。横轴则只在**窗口真的跨年**时才补年份——同一年里
+ *  5 个「2026-11-26」既挤又啰嗦，横轴的齿距本来就只有 20%。 */
+export function fiveDayDateLabel(date, withYear) {
+	const s = String(date ?? "");
+	let ymd = "";
+	if (/^\d{8}$/.test(s)) ymd = s.slice(0, 4) + "-" + s.slice(4, 6) + "-" + s.slice(6, 8);
+	else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) ymd = s;
+	else return s;
+	return withYear ? ymd : ymd.slice(5);
+}
+
+/** 这 5 个交易日里是否跨了年份（横轴要不要补年份由它决定）。 */
+export function fiveDaySpansYear(days) {
+	const list = Array.isArray(days) ? days : [];
+	const years = new Set();
+	for (const d of list) {
+		const m = /^(\d{4})/.exec(String(d?.date ?? ""));
+		if (m) years.add(m[1]);
+		if (years.size > 1) return true;
+	}
+	return false;
+}
+
 function MinuteChart({ points, prevClose, date }) {
 	const [hover, setHover] = useState(null);
 	const kwrapRef = useRef(null);
@@ -807,6 +831,8 @@ function FiveDayChart({ data }) {
 	const step = W / total;
 	const xc = (i) => (pts[i].x + 0.5) * step;
 	const axis = fiveDayAxis(pts.map((p) => p.price), data?.base);
+	// 窗口跨年时横轴才补年份：同一年里 5 个完整日期挤不下（齿距只有 20%）。
+	const axisYear = fiveDaySpansYear(days);
 	const base = axis.base;
 	const span = axis.max - axis.min;
 	const py = (v) => 4 + (1 - (v - axis.min) / (span > 0 ? span : 1)) * (PRICE_H - 8);
@@ -881,7 +907,8 @@ function FiveDayChart({ data }) {
 			hover === null ? null : h(
 				"div",
 				{ className: "lkb-kTip", style: { left: tipLeft, top: tipTop } },
-				h("div", { className: "tipDate" }, `${minuteDateLabel(hb.date)} ${fmtT(hb.time)}`),
+				// 五日窗口跨年很常见（12-31 → 01-02），提示卡一律带年份，避免「12-31」到底哪年。
+				h("div", { className: "tipDate" }, `${fiveDayDateLabel(hb.date, true)} ${fmtT(hb.time)}`),
 				h("span", null, "价"),
 				h("b", { className: trend(hPct) }, fmt(hb.price)),
 				h("span", null, "幅"),
@@ -896,7 +923,7 @@ function FiveDayChart({ data }) {
 				days.map((d, di) => h(
 					"span",
 					{ key: "a" + di, style: { left: `${((di * MINUTE_SLOTS + MINUTE_SLOTS / 2) / total) * 100}%` } },
-					minuteDateLabel(d.date)
+					fiveDayDateLabel(d.date, axisYear)
 				))
 			)
 		)
