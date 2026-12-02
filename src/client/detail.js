@@ -80,10 +80,55 @@ export function priceAxisTicks(min, max, top, height, count = 4) {
 	return out;
 }
 
+// ── K 线的可视窗口 ──
+// 雪球式 K 线不是「把全部 K 线铺满宽度」，而是一个能缩放、能左右平移的窗口：
+// 默认只显示最近 60 根（分钟档 120 根），－/＋ 调整窗口大小，‹ › 前后平移，
+// ⟲ 复位，另可切换空心 / 实心。窗口 = 「根数 span + 右端索引 end」，
+// 抽成纯函数便于数值对照测试（kline-window-test.mjs）。
+const KLINE_ZOOMS = [20, 30, 60, 120, 250, 500];
+/** 默认窗口根数：日/周/月及以上 60 根，分钟档 120 根。 */
+export function klineDefaultSpan(period) {
+	return /^m\d+$/.test(String(period ?? "")) ? 120 : 60;
+}
+/** 把「窗口根数 + 右端索引」夹回合法范围，返回窗口切片下标。
+ *  end 为 null 表示跟随最新一根（默认）：来了新 K 线窗口自动右移。 */
+export function klineWindow(span, end, total) {
+	const n = Math.max(0, Math.round(Number(total)) || 0);
+	if (n === 0) return { start: 0, end: -1, count: 0 };
+	const count = Math.max(1, Math.min(Math.round(Number(span)) || 1, n));
+	const last = n - 1;
+	const raw = end === null || end === void 0 ? NaN : Math.round(Number(end));
+	const endIdx = Number.isFinite(raw) ? Math.min(Math.max(raw, count - 1), last) : last;
+	return { start: endIdx - count + 1, end: endIdx, count };
+}
+/** 缩放一档：dir > 0 放大（少看几根），dir < 0 缩小（多看几根）。
+ *  在 KLINE_ZOOMS 阶梯上取相邻档，最宽一档是「全部数据」。 */
+export function klineZoomSpan(span, dir, total) {
+	const n = Math.max(1, Math.round(Number(total)) || 1);
+	const ladder = KLINE_ZOOMS.filter((z) => z < n).concat([n]);
+	const cur = Math.max(1, Math.min(Math.round(Number(span)) || 1, n));
+	if (dir > 0) {
+		let pick = ladder[0];
+		for (const z of ladder) if (z < cur) pick = z;
+		return pick;
+	}
+	for (const z of ladder) if (z > cur) return z;
+	return n;
+}
+/** 平移一步的根数：半个窗口，最少 1 根。 */
+export function klinePanStep(count) {
+	return Math.max(1, Math.round((Math.round(Number(count)) || 1) / 2));
+}
+
 // 日K/周K/月K + 均线 + 成交量 + 右侧价格轴。
-function KlineChart({ klines }) {
+function KlineChart({ klines, period }) {
 	const [hover, setHover] = useState(null);
 	const kwrapRef = useRef(null);
+	// 可视窗口：根数 span 与右端 end（null = 跟随最新），外加空心 / 实心。
+	// 换周期时父组件用 key=period 重挂本组件，这三项自然回到默认。
+	const [span, setSpan] = useState(() => klineDefaultSpan(period));
+	const [end, setEnd] = useState(null);
+	const [hollow, setHollow] = useState(false);
 	const W = 900;
 	const PRICE_H = 188;
 	const GAP = 10;
@@ -92,19 +137,24 @@ function KlineChart({ klines }) {
 	const AXIS_W = 46;
 	if (!Array.isArray(klines) || klines.length < 2) return h("div", { className: "lkb-empty" }, "暂无K线数据");
 	const n = klines.length;
+	const win = klineWindow(span, end, n);
+	const view = klines.slice(win.start, win.end + 1);
+	const count = view.length;
 	const plotW = W - AXIS_W;
-	const step = plotW / n;
+	const step = plotW / count;
 	const xc = (i) => i * step + step / 2;
 	const closes = klines.map((k) => k.close);
+	// 均线用**全部**收盘价算（窗口左沿的 MA 才不会失真），画的时候只取窗口内那一段。
 	const mas = MA_DEFS.map((d) => maSeries(closes, d.n));
-	let min = Math.min(...klines.map((k) => k.low));
-	let max = Math.max(...klines.map((k) => k.high));
+	// 纵轴只看窗口内的 K 线与均线：平移/缩放后价格带跟着变，细节才看得清。
+	let min = Math.min(...view.map((k) => k.low));
+	let max = Math.max(...view.map((k) => k.high));
 	for (const series of mas) {
-		for (const v of series) {
-			if (v !== null) {
-				if (v < min) min = v;
-				if (v > max) max = v;
-			}
+		for (let i = win.start; i <= win.end; i++) {
+			const v = series[i];
+			if (v === null || v === void 0) continue;
+			if (v < min) min = v;
+			if (v > max) max = v;
 		}
 	}
 	if (!(max > min)) {
@@ -115,34 +165,67 @@ function KlineChart({ klines }) {
 	min -= pad;
 	max += pad;
 	const py = (v) => 4 + (1 - (v - min) / (max - min)) * (PRICE_H - 8);
-	const maxVol = Math.max(...klines.map((k) => k.volume)) || 1;
+	const maxVol = Math.max(...view.map((k) => k.volume)) || 1;
 	const volBase = PRICE_H + GAP + VOL_H - 2;
 	const vh = (v) => Math.max(1, v / maxVol * (VOL_H - 6));
 	const bodyW = Math.max(1.5, Math.min(step * 0.64, 12));
-	const barColor = (i) => klines[i].close >= klines[i].open ? UP_COLOR : DOWN_COLOR;
-	const hi = hover === null ? n - 1 : Math.min(Math.max(hover.i, 0), n - 1);
-	const hb = klines[hi];
-	const hPrev = hi > 0 ? klines[hi - 1].close : hb.open;
+	const barColor = (i) => view[i].close >= view[i].open ? UP_COLOR : DOWN_COLOR;
+	const hi = hover === null ? count - 1 : Math.min(Math.max(hover.i, 0), count - 1);
+	const hb = view[hi];
+	const hIdx = win.start + hi;
+	const hPrev = hIdx > 0 ? klines[hIdx - 1].close : hb.open;
 	const hPct = hPrev ? (hb.close - hPrev) / hPrev * 100 : null;
-	const sr = srLevels(klines, hi);
+	const sr = srLevels(klines, hIdx);
 	const onMove = (e) => {
 		const rect = e.currentTarget.getBoundingClientRect();
 		if (rect.width <= 0) return;
 		const vx = (e.clientX - rect.left) / rect.width * W;
-		const i = Math.min(Math.max(Math.floor(vx / step), 0), n - 1);
+		const i = Math.min(Math.max(Math.floor(vx / step), 0), count - 1);
 		setHover({ i, x: e.clientX - rect.left, y: e.clientY - rect.top });
 	};
 	const gridYs = [0, 1 / 3, 2 / 3, 1].map((f) => 4 + f * (PRICE_H - 8));
 	const axisTicks = priceAxisTicks(min, max, 4, PRICE_H - 8, 4);
-	const ticks = [...new Set(Array.from({ length: 6 }, (_, k) => Math.round(k * (n - 1) / 5)))];
+	const ticks = [...new Set(Array.from({ length: 6 }, (_, k) => win.start + Math.round(k * (count - 1) / 5)))];
 	const tipW = 168;
 	const tipH = 196;
 	const wrapW = kwrapRef.current !== null && kwrapRef.current.clientWidth > 0 ? kwrapRef.current.clientWidth : W;
 	const tipLeft = hover === null ? 0 : hover.x + 14 + tipW > wrapW ? Math.max(0, hover.x - 14 - tipW) : hover.x + 14;
 	const tipTop = hover === null ? 0 : hover.y + 14 + tipH > H ? Math.max(0, hover.y - 14 - tipH) : hover.y + 14;
+	const panStep = klinePanStep(count);
+	const atStart = win.start <= 0;
+	const atEnd = win.end >= n - 1;
+	const legend = MA_DEFS.map((d, mi) => {
+		const v = mas[mi][hIdx];
+		return h("span", { key: "lg" + d.n, className: "lkb-kleg ma" + d.n }, `MA${d.n} `, v === null || v === void 0 ? "—" : fmt(v));
+	});
 	return h(
 		"div",
 		null,
+		// 工具条：左边是雪球那行均线图例（跟着十字光标走），右边是缩放 / 平移 / 复位 / 空心切换。
+		h(
+			"div",
+			{ className: "lkb-kbar" },
+			h("span", { className: "lkb-klegend" }, h("span", { className: "lkb-klegCap" }, "均线"), legend),
+			h(
+				"span",
+				{ className: "lkb-ktools" },
+				h("button", { className: "lkb-kbtn", title: "放大（少看几根）", onClick: () => setSpan(klineZoomSpan(win.count, 1, n)) }, "＋"),
+				h("button", { className: "lkb-kbtn", title: "缩小（多看几根）", onClick: () => setSpan(klineZoomSpan(win.count, -1, n)) }, "－"),
+				h("button", { className: "lkb-kbtn", title: "往前看一段", disabled: atStart, onClick: () => setEnd(Math.max(win.count - 1, win.end - panStep)) }, "‹"),
+				h("button", {
+					className: "lkb-kbtn",
+					title: "往后看一段",
+					disabled: atEnd,
+					onClick: () => {
+						const next = Math.min(n - 1, win.end + panStep);
+						// 挪到最右端就回到「跟随最新」，让新 K 线自动接上。
+						setEnd(next >= n - 1 ? null : next);
+					}
+				}, "›"),
+				h("button", { className: "lkb-kbtn", title: "复位到默认区间", onClick: () => { setSpan(klineDefaultSpan(period)); setEnd(null); } }, "⟲"),
+				h("button", { className: "lkb-kbtn", "data-active": hollow ? "true" : "false", title: "切换空心 / 实心 K 线", onClick: () => setHollow((v) => !v) }, hollow ? "空心" : "实心")
+			)
+		),
 		h(
 			"div",
 			{ className: "lkb-kwrap", ref: kwrapRef, onMouseMove: onMove, onMouseLeave: () => setHover(null) },
@@ -152,8 +235,8 @@ function KlineChart({ klines }) {
 				gridYs.map(
 					(y, gi) => h("line", { key: "g" + gi, x1: 0, x2: plotW, y1: y, y2: y, stroke: "var(--dsw-alias-border-l1,#eceef1)", strokeWidth: 0.6, vectorEffect: "non-scaling-stroke" })
 				),
-				klines.map((_, i) => {
-					const b = klines[i];
+				view.map((_, i) => {
+					const b = view[i];
 					const color = barColor(i);
 					const x = xc(i);
 					const yO = py(b.open);
@@ -164,25 +247,39 @@ function KlineChart({ klines }) {
 						"g",
 						{ key: i },
 						h("line", { x1: x, x2: x, y1: py(b.high), y2: py(b.low), stroke: color, strokeWidth: 1, vectorEffect: "non-scaling-stroke" }),
-						h("rect", { x: x - bodyW / 2, y: top, width: bodyW, height: bh, fill: color })
+						// 空心模式只描边不填充（雪球「空心K线」）；实心模式保持原样。
+						h("rect", {
+							x: x - bodyW / 2,
+							y: top,
+							width: bodyW,
+							height: bh,
+							fill: hollow ? "none" : color,
+							stroke: hollow ? color : "none",
+							strokeWidth: hollow ? 1 : 0,
+							vectorEffect: "non-scaling-stroke"
+						})
 					);
 				}),
 				mas.map((series, mi) => {
 					const pts = [];
-					for (let i = 0; i < n; i++) if (series[i] !== null) pts.push(`${xc(i).toFixed(1)},${py(series[i]).toFixed(1)}`);
+					for (let i = 0; i < count; i++) {
+						const v = series[win.start + i];
+						if (v !== null && v !== void 0) pts.push(`${xc(i).toFixed(1)},${py(v).toFixed(1)}`);
+					}
 					return pts.length > 1 ? h("polyline", { key: "ma" + mi, points: pts.join(" "), fill: "none", stroke: MA_DEFS[mi].color, strokeWidth: 1.1, vectorEffect: "non-scaling-stroke", opacity: 0.95 }) : null;
 				}),
-				h("line", {
+				// 最新价虚线只在「看的就是最新一段」时画：平移到历史区间时它多半在价格带之外。
+				atEnd ? h("line", {
 					x1: 0,
 					x2: plotW,
 					y1: py(klines[n - 1].close),
 					y2: py(klines[n - 1].close),
-					stroke: barColor(n - 1),
+					stroke: barColor(count - 1),
 					strokeDasharray: "5 4",
 					strokeWidth: 0.8,
 					vectorEffect: "non-scaling-stroke",
 					opacity: 0.8
-				}),
+				}) : null,
 				h("line", { x1: 0, x2: plotW, y1: PRICE_H + GAP / 2, y2: PRICE_H + GAP / 2, stroke: "var(--dsw-alias-border-l1,#eceef1)", strokeWidth: 0.6, vectorEffect: "non-scaling-stroke" }),
 				// 右侧价格轴：只画基准竖线与短刻度线。价位**文字**走下面的 HTML
 				// 浮层（`.lkb-maxis`）——svg 是 preserveAspectRatio="none"，文字会被
@@ -192,7 +289,7 @@ function KlineChart({ klines }) {
 				axisTicks.map(
 					(t, ti) => h("line", { key: "ax" + ti, x1: plotW, x2: plotW + 4, y1: t.y, y2: t.y, stroke: "var(--dsw-alias-border-l1,#b7bcc7)", strokeWidth: 0.6, vectorEffect: "non-scaling-stroke" })
 				),
-				klines.map(
+				view.map(
 					(k, i) => h("rect", {
 						key: "v" + i,
 						x: xc(i) - bodyW / 2,
@@ -203,7 +300,7 @@ function KlineChart({ klines }) {
 						opacity: 0.55
 					})
 				),
-				hover !== null && hover.i >= 0 && hover.i < n ? h("line", { x1: xc(hover.i), x2: xc(hover.i), y1: 2, y2: volBase, stroke: "#868e96", strokeDasharray: "4 3", strokeWidth: 0.8, vectorEffect: "non-scaling-stroke" }) : null
+				hover !== null ? h("line", { x1: xc(hi), x2: xc(hi), y1: 2, y2: volBase, stroke: "#868e96", strokeDasharray: "4 3", strokeWidth: 0.8, vectorEffect: "non-scaling-stroke" }) : null
 			),
 			// 价格轴文字浮层（HTML，避免被 svg 横向拉伸）
 			h(
@@ -229,7 +326,7 @@ function KlineChart({ klines }) {
 				h("b", null, fmtVol(hb.volume)),
 				mas.flatMap((series, mi) => [
 					h("span", { className: "ma" + MA_DEFS[mi].n, key: "m" + MA_DEFS[mi].n }, `MA${MA_DEFS[mi].n}`),
-					h("b", { key: "v" + MA_DEFS[mi].n, className: "ma" + MA_DEFS[mi].n }, series[hi] === null ? "—" : fmt(series[hi]))
+					h("b", { key: "v" + MA_DEFS[mi].n, className: "ma" + MA_DEFS[mi].n }, series[hIdx] === null || series[hIdx] === void 0 ? "—" : fmt(series[hIdx]))
 				]),
 				h("span", { className: "srRes" }, "压力位"),
 				h("b", { className: "srRes" }, fmt(sr.res)),
@@ -240,7 +337,7 @@ function KlineChart({ klines }) {
 				"div",
 				{ className: "lkb-kaxis" },
 				ticks.map(
-					(ti) => h("span", { key: ti, style: { left: `${Math.min(96, Math.max(4, xc(ti) / plotW * 100))}%` } }, shortDate(klines[ti]?.date))
+					(ti) => h("span", { key: ti, style: { left: `${Math.min(96, Math.max(4, xc(ti - win.start) / plotW * 100))}%` } }, shortDate(klines[ti]?.date))
 				)
 			)
 		)
@@ -780,7 +877,11 @@ export function StockDetailContent({ code, name, isIndex, onWatched, variant = "
 			};
 		}
 		setFiveDay(null);
-		api(API.kline + `?code=${code}&period=${period}&count=120&fq=qfq`).then((d) => {
+		// K 线要多拉一些：默认窗口只看最近 60 根（分钟档 120 根），
+		// 但 ‹ › 前后平移要有历史可看。腾讯 mkline 对分钟线有封顶（count>600 回落到 320），
+		// 所以分钟档取 320，日/周/月及以上取 300。
+		const kCount = /^m\d+$/.test(period) ? 320 : 300;
+		api(API.kline + `?code=${code}&period=${period}&count=${kCount}&fq=qfq`).then((d) => {
 			if (alive) setKlines(d.klines ?? []);
 		}).catch((e) => {
 			if (alive) {
@@ -973,7 +1074,7 @@ export function StockDetailContent({ code, name, isIndex, onWatched, variant = "
 					)
 				),
 				kError === "" ? null : h("div", { className: "lkb-error" }, kError),
-				period === "today" ? h(MinuteChart, { points: minute?.points, prevClose: q?.prevClose, date: minute?.date }) : period === "m5day" ? h(FiveDayChart, { data: fiveDay }) : h(KlineChart, { klines })
+				period === "today" ? h(MinuteChart, { points: minute?.points, prevClose: q?.prevClose, date: minute?.date }) : period === "m5day" ? h(FiveDayChart, { data: fiveDay }) : h(KlineChart, { klines, period, key: period })
 			),
 			// 右栏紧凑版的尾部：持仓卡 → 预警表单（按需）→ 操作行（对应设计稿底部操作条）。
 			isRail ? posCard() : null,
