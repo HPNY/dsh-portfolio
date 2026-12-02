@@ -21,6 +21,13 @@ const helpers = new Function(
 )();
 const { klineDefaultSpan, klineWindow, klineZoomSpan, klinePanStep, KLINE_ZOOMS } = helpers;
 
+// klineDateLabel 定义在 shortDate 旁边（klineDefaultSpan 之前），单独切一段出来。
+const dateStart = bundle.indexOf("function klineDateLabel(");
+const dateEnd = bundle.indexOf("function KlineChart(", dateStart);
+assert.ok(dateStart > 0 && dateEnd > dateStart, "产物里必须能找到 klineDateLabel");
+const dateHelpers = new Function(`${bundle.slice(bundle.indexOf("function shortDate("), dateEnd)}\nreturn { klineDateLabel };`)();
+const { klineDateLabel } = dateHelpers;
+
 console.log("== ① 默认窗口根数 ==");
 {
 	assert.equal(klineDefaultSpan("day"), 60, "日K 默认 60 根");
@@ -131,6 +138,29 @@ console.log("== ⑦ 样式热重载 ==");
 	assert.match(stylesSrc, /const existing = document\.getElementById\("dsh-leekbox-style"\);/, "先查已有 style");
 	assert.match(stylesSrc, /existing\.textContent = CSS;/, "命中时覆盖规则而不是跳过");
 	assert.ok(!/if \(document\.getElementById\("dsh-leekbox-style"\) !== null\) return;/.test(stylesSrc), "不再「已存在就 return」");
+}
+
+console.log("== ⑧ 悬浮详细信息的年份 ==");
+{
+	// 用户 m02680：「日，周，月，季的具体K线悬浮详细信息里面要体现年份信息，现在展示都没有年的信息」。
+	// 上游各周期的 date 形态实测：日/周/月 = 2026-11-25，季 = 2026-Q3，年 = 2026，分钟 = 202612021130。
+	assert.equal(klineDateLabel("2026-11-25", "day"), "2026-11-25", "日K 带完整年份");
+	assert.equal(klineDateLabel("2026-11-13", "week"), "2026-11-13", "周K 带完整年份");
+	assert.equal(klineDateLabel("2026-09-30", "month"), "2026-09-30", "月K 带完整年份");
+	assert.equal(klineDateLabel("2026-Q3", "quarter"), "2026-Q3", "季K 带年份");
+	assert.equal(klineDateLabel("2026", "year"), "2026", "年K 本身就是年份");
+	// 分钟档是「一天之内」的图，写年份只会挤占空间，保持原来的短格式
+	assert.equal(klineDateLabel("202612021130", "m30"), "12-02 11:30", "分钟档不写年份");
+	assert.equal(klineDateLabel("202612021435", "m5"), "12-02 14:35", "分钟档不写年份");
+	// 缺周期时不要崩：默认按「非分钟」处理，能带年份就带
+	assert.equal(klineDateLabel("2026-11-25", undefined), "2026-11-25", "缺周期不崩");
+	assert.equal(klineDateLabel(null, "day"), "", "空日期不崩");
+	// 提示卡必须真的用它，而不是继续 shortDate（否则改了函数也不生效）
+	const tipAt = detailSrc.indexOf('className: "tipDate"');
+	assert.ok(tipAt > 0, "找到提示卡日期行");
+	const tipLine = detailSrc.slice(tipAt, detailSrc.indexOf("\n", tipAt));
+	assert.match(tipLine, /klineDateLabel\(hb\.date, period\)/, "提示卡日期走 klineDateLabel(date, period)");
+	assert.ok(!/shortDate\(hb\.date\)/.test(detailSrc), "提示卡不再直接用 shortDate");
 }
 
 console.log("✓ K 线窗口测试全部通过");

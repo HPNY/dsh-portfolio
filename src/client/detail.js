@@ -67,6 +67,25 @@ function shortDate(d) {
 	return s;
 }
 
+/**
+ * K 线提示卡上的日期文案（纯函数）。
+ *
+ * 分钟档给「月-日 时:分」（沿用 shortDate 口径，一天内的图不写年份）；
+ * 其余周期一律带年份：日/周/月 → 2026-11-25、季 → 2026-Q3、年 → 2026。
+ * 周/月/季一根 K 线就是好几天甚至好几个月，只写「11-25」跨年区间里认不出年份，
+ * 所以悬浮详细信息必须给全（用户 m02680：「日，周，月，季的具体K线悬浮详细信息
+ * 里面要体现年份信息，现在展示都没有年的信息」）。
+ */
+export function klineDateLabel(d, period) {
+	const s = String(d ?? "");
+	if (/^m\d+$/.test(String(period ?? ""))) return shortDate(d);
+	if (/^\d{4}$/.test(s)) return s; // 年K: 2026
+	if (/^\d{4}-Q\d$/.test(s)) return s; // 季K: 2026-Q3
+	if (s.includes("-")) return s; // 日/周/月K: 2026-11-25
+	if (/^\d{12}$/.test(s)) return `${s.slice(4, 6)}-${s.slice(6, 8)} ${s.slice(8, 10)}:${s.slice(10, 12)}`;
+	return s;
+}
+
 // K线绘图用的比例尺（纯函数，便于数值对照测试）。
 // y 轴不做等比缩放：svg 的 style.height 恒等于 viewBox 高度，所以 y 方向
 // scale 恒为 1（K 线实体不会被压扁/拉长）；x 方向按容器宽度拉伸，这正是
@@ -472,7 +491,7 @@ function KlineChart({ klines, period }) {
 			hover === null ? null : h(
 				"div",
 				{ className: "lkb-kTip", style: { left: tipLeft, top: tipTop } },
-				h("div", { className: "tipDate" }, shortDate(hb.date)),
+				h("div", { className: "tipDate" }, klineDateLabel(hb.date, period)),
 				h("span", null, "开"),
 				h("b", null, fmt(hb.open)),
 				h("span", null, "高"),
