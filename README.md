@@ -101,11 +101,11 @@ ln -s "<本仓库路径>" "$DSH_HOME/profiles/web/node_modules/dsh-portfolio"
 | --- | --- |
 | 📊 大盘 | 上证 / 深成 / 创业板 / 科创50 实时指数，30 秒自动刷新；顶部**市场情绪温度计**——半圆分段仪表盘呈现综合情绪温度 0~100°（市场宽度 40% + 涨停强度 25% + 封板率 20% + 连板高度 15%，数据缺失自动按剩余权重归一），冰点→沸腾五档弧段当前档位高亮、游标点平滑转动，右侧无框数据行：涨跌家数（红绿占比微条）/ 涨跌停 / 炸板 / 封板率 / 最高板 |
 | 💹 行情 | 股票/ETF/转债/LOF 搜索（代码/名称/拼音首字母，本地索引毫秒级返回，带实时价格涨幅的下拉结果卡）+ 多池榜单（沪深A股/主板/非主板/ETF·场内基金/可转债/LOF，按涨幅/成交额/换手/主力净流入）+ 板块榜 + 龙虎榜 |
-| ⭐ 自选 | 自选股实时行情（持久化在 `$DSH_HOME/.leekbox-watchlist.json`），支持分组、**持仓成本与实时盈亏**（点击持仓/成本单元格内联编辑，按现价实时计算浮动盈亏额 + 收益率 + 汇总条）、**点表头按列排序**与**拖拽行自定义顺序**（顺序落盘，重开仍在，见[排序与自定义顺序](#排序与自定义顺序)）、**价格预警**（🔔 行内按钮设置价格涨到/跌破、涨跌幅达到；交易时段自动盯盘，触发后 toast + 浏览器通知 + 蜂鸣并自动移除，持久化在 `$DSH_HOME/.leekbox-alerts.json`）、一键 JSON 备份 / CSV 导出（含持仓字段）、从 JSON/CSV/文本导入（合并或覆盖） |
+| ⭐ 自选 | 自选股实时行情（持久化在 `$DSH_HOME/.leekbox-watchlist.json`），支持分组、**持仓成本与实时盈亏**（点击持仓/成本单元格内联编辑，按现价实时计算浮动盈亏额 + 收益率 + 汇总条，汇总条除持仓市值/成本/浮动盈亏/收益率外还给出**今日参考盈亏** = Σ(现价−昨收)×股数，另附以昨收市值为分母的当日百分比；昨收缺失的票不参与并在 tooltip 注明算了几只）、**点表头按列排序**与**拖拽行自定义顺序**（顺序落盘，重开仍在，见[排序与自定义顺序](#排序与自定义顺序)）、**价格预警**（🔔 行内按钮设置价格涨到/跌破、涨跌幅达到；交易时段自动盯盘，触发后 toast + 浏览器通知 + 蜂鸣并自动移除，持久化在 `$DSH_HOME/.leekbox-alerts.json`）、一键 JSON 备份 / CSV 导出（含持仓字段）、从 JSON/CSV/文本导入（合并或覆盖） |
 | 🔍 选股 | 四种模式：**评分选股**（按价格/涨跌幅/换手率筛选 + 13 项技术信号勾选 + 加权评分排序）、**多策略交叉选股**（7 个预设策略的并行交集，个股需同时命中多个策略，按命中数排序）、**量化因子**（35 个因子分 7 组，5 个因子预设：趋势跟踪 / 超卖反弹 / 突破形态 / 均值回归 / 强势动量）、**事件驱动**（从 7×24 快讯里提取时事热点，按热点关联受益股） |
 | 📰 快讯 | 新浪 / 东财 / 金十 三源聚合 7×24 快讯，来源可筛选，重要资讯红色高亮，60 秒自动刷新，可点相关股票直达详情 |
 | 🤖 分析 | **AI 个股分析**：搜索选股后由服务端汇总实时行情 + 近 60 日 K 线概览 + F10 财务摘要，调模型生成结构化中文分析（含风险提示与免责声明，支持复制 / 重新生成）。模型在面板头部 ⚙️ **全局设置**里配置：**多服务商下拉**（DeepSeek / OpenAI / **Anthropic Claude** / Moonshot Kimi / 智谱 / 通义 / b.ai / 自定义，共 8 个预设；OpenAI 兼容 + Anthropic 原生两种协议）+ **模型下拉**（可一键「获取模型」拉取真实列表，也可手填），持久化在 `$DSH_HOME/.leekbox-analysis.json`，密钥仅服务端保存、界面只显示脱敏值 |
-| 🧾 基金 | **场外基金净值与持仓看板**（持久化在 `$DSH_HOME/.leekbox-otc-fund.json`）：每只基金的**成本 / 份额点单元格内联编辑**（与自选页同一套交互），最新净值带 **估值 / 已披露** 徽标，展示**盈亏百分比**与**浮盈**（两位小数）、**距成本线**与**解套需涨**，净值陈旧时标注「数据未更新」，同样支持**点表头排序**与**拖拽自定义顺序**，单只基金历史净值曲线并叠加**成本线水平参考线**，顶部汇总**基金市值 / 成本 / 浮动盈亏 / 收益率**。完整详情页另有**阶段涨幅**与**最新披露前十大重仓股**（含占净值比例与实时涨跌）。净值为东财 pingzhongdata 全历史，盘中估值多源降级（取不到就如实显示已披露净值）。宿主按**披露窗口**分段轮询（18:00–20:00 每 30 分、20:00–23:00 每 5–10 分、23:00–01:00 每 15 分、01:00–06:00 每 60 分），详见 [docs/otc-fund.md](docs/otc-fund.md) |
+| 🧾 基金 | **场外基金净值与持仓看板**（持久化在 `$DSH_HOME/.leekbox-otc-fund.json`）：每只基金的**成本 / 份额点单元格内联编辑**（与自选页同一套交互），最新净值带 **估值 / 已披露** 徽标，展示**盈亏百分比**与**浮盈**（两位小数）、**距成本线**与**解套需涨**，净值陈旧时标注「数据未更新」，同样支持**点表头排序**与**拖拽自定义顺序**，单只基金历史净值曲线并叠加**成本线水平参考线**，顶部汇总**基金市值 / 成本 / 浮动盈亏 / 收益率 / 昨日参考盈亏**（昨日参考 = 份额 ×（最近两个已披露净值之差），并标注是哪一期净值日；估值是盘中的、净值是收盘后才披露的，两者各管一天，所以这一笔用已披露净值而不是估值）。完整详情页另有**阶段涨幅**与**最新披露前十大重仓股**（含占净值比例与实时涨跌）。净值为东财 pingzhongdata 全历史，盘中估值多源降级（取不到就如实显示已披露净值）。宿主按**披露窗口**分段轮询（18:00–20:00 每 30 分、20:00–23:00 每 5–10 分、23:00–01:00 每 15 分、01:00–06:00 每 60 分），详见 [docs/otc-fund.md](docs/otc-fund.md) |
 
 
 行情页顶部保留**连板梯队**（2板/3板/…及最高板数），可展开涨停池列表（点击直达个股详情）。
@@ -251,7 +251,7 @@ ln -s "<本包路径>" "$DSH_HOME/profiles/web/node_modules/dsh-portfolio"
 - `lib/emrank.js` — 东方财富榜单适配（含出口 IP 冷却逻辑）
 - `lib/sinarank.js` — 新浪榜单适配
 - `lib/identity.js` — 旧标识符（`/api/leekbox/*`、`.leekbox-*.json`）与新品牌名的对应关系表
-- `lib/otc-fund.js` — 场外基金数据层：pingzhongdata 解析、估值降级链、距成本线/解套进度、5 条基金路由
+- `lib/otc-fund.js` — 场外基金数据层：pingzhongdata 解析、估值降级链、距成本线/解套进度、昨日参考盈亏（`computeFundYesterdayPnl`，取 navHistory 末两点）、5 条基金路由
 - `lib/otc-fund-store.js` — `.leekbox-otc-fund.json` 持久化（原子替换 + 写锁 + 自定义顺序 `order`）
 - `lib/otc-fund-poller.js` — 按披露窗口伸缩节奏的净值轮询器
 - `lib/client.js` — 浏览器端 bundle：官方面板注册（`sidebar.panellist` + `main` slot）+ 行情面板页面（React）。**构建产物，勿手改**——源码在 `src/client/`（21 个职责文件），`npm run build` 用 esbuild 打包生成（`npm run dev` 为 watch 模式）；react 由宿主注入，不进 bundle
@@ -260,7 +260,7 @@ ln -s "<本包路径>" "$DSH_HOME/profiles/web/node_modules/dsh-portfolio"
 **客户端（`src/client/`）**
 
 - 入口与骨架：`entry.js`（slot 注册）、`panel.js`（页面骨架 / 页签 / 整页详情 / 浮窗）、`styles.js`（全部样式，含容器查询断点）、`core.js`（API 常量、请求封装、主题、通知）
-- 七个页签：`indices-tab.js`、`market-tab.js`、`watchlist-tab.js`、`screener-tab.js`、`news-tab.js`、`analysis-tab.js`、`otc-fund-tab.js`
+- 七个页签：`indices-tab.js`、`market-tab.js`、`watchlist-tab.js`（汇总条的市值/成本/浮动盈亏/今日参考盈亏由纯函数 `positionSummaryNums` 一次算清，昨收缺失的行不计入今日盈亏）、`screener-tab.js`、`news-tab.js`、`analysis-tab.js`、`otc-fund-tab.js`（汇总条的昨日参考盈亏直接渲染 Host 给的 `summary.fundYesterdayPnl/Pct/Date`，客户端不自己乘份额）
 - 详情与交互：`detail.js`（个股，三档变体 page/rail/preview；分时图的时隙映射 `minuteSlotIndex`、全天刻度 `MINUTE_TICKS`、过滤与差分 `minutePlotPoints` / `minuteVolumeBars` 都是纯函数，由 `minute-axis-test.mjs` 单测；五日图的跨日拼接 `fiveDaySeries` 与对称百分比轴 `fiveDayAxis` 由 `five-day-test.mjs` 单测；K 线可视窗口 `klineWindow` / 缩放阶梯 `klineZoomSpan` / 平移步长 `klinePanStep` / 默认区间 `klineDefaultSpan` / 空心图标 `klineStyleIcon`，以及均线开关 `maOn` 的状态与联动、样式热重载覆盖注入，由 `kline-window-test.mjs` 单测）、`fund-detail.js`（基金，同套变体）、`hover-preview.js`（悬停预览，延迟/宽限/单例/指针定位）、`table-sort.js` + `table-sort-core.js`（表头排序与拖拽自定义顺序）、`settings.js`（全局设置）、`sentiment.js`（情绪温度计）、`star.js`、`icon.js`
 - `react.js` — 极薄的 React 适配层（由宿主注入 React）
 

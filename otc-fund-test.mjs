@@ -28,6 +28,7 @@ import {
 	FUND_ROUTES,
 	resetFundSourceHealthForTests,
 	computeFundMetrics,
+	computeFundYesterdayPnl,
 	fetchFundProfile,
 	makeOtcFundRoutes,
 	parsePingzhong,
@@ -498,6 +499,59 @@ ok("百分比保留两位小数", () => {
 
 //#endregion
 
+//#region 4b) 昨日参考盈亏
+
+section("4b) 昨日参考盈亏");
+
+const NAV_HIST = [
+	{ date: D3, nav: 1.591 },
+	{ date: D2, nav: 1.593 },
+	{ date: D1, nav: 1.606 },
+];
+
+ok("取最近两个已披露净值之差 × 份额，并同时给出这两期的日期", () => {
+	const y = computeFundYesterdayPnl({ shares: 1000 }, { navHistory: NAV_HIST });
+	assert.equal(y.prevNav, 1.593);
+	assert.equal(y.prevDate, D2);
+	assert.equal(y.latestNav, 1.606);
+	assert.equal(y.latestDate, D1);
+	assert.ok(Math.abs(y.yesterdayPnl - 13) < 1e-9, `昨日盈亏应为 1000×(1.606-1.593)=13，实际 ${y.yesterdayPnl}`);
+	assert.equal(y.yesterdayPct, 0.82, "涨跌幅 = 0.013/1.593，与份额无关");
+});
+
+ok("份额未知 → 金额为 null，但涨跌幅照给（两笔信息各有意义）", () => {
+	const y = computeFundYesterdayPnl({}, { navHistory: NAV_HIST });
+	assert.equal(y.yesterdayPnl, null);
+	assert.equal(y.yesterdayPct, 0.82);
+});
+
+ok("历史不足两点 → 全部 null（不拿最新净值编一个 0）", () => {
+	for (const history of [[], undefined, null, [{ date: D1, nav: 1.606 }]]) {
+		const y = computeFundYesterdayPnl({ shares: 1000 }, { navHistory: history });
+		assert.equal(y.yesterdayPnl, null);
+		assert.equal(y.yesterdayPct, null);
+		assert.equal(y.prevNav, null);
+	}
+});
+
+ok("昨收 <= 0 → 不算（避免除零与负数净值被当真）", () => {
+	const y = computeFundYesterdayPnl({ shares: 1000 }, { navHistory: [{ date: D2, nav: 0 }, { date: D1, nav: 1.606 }] });
+	assert.equal(y.yesterdayPnl, null);
+	assert.equal(y.yesterdayPct, null);
+});
+
+ok("昨日盈亏与浮盈是两笔不同的账（浮盈相对成本，昨日相对上一期净值）", () => {
+	const history = NAV_HIST;
+	const yesterday = computeFundYesterdayPnl({ shares: 1000 }, { navHistory: history });
+	const holding = { shares: 1000, costNav: 1.5 };
+	const metrics = computeFundMetrics(holding, { latestNav: 1.606, estimateAvailable: false });
+	assert.notEqual(yesterday.yesterdayPnl, metrics.pnl, "两者口径不同，数值不该相等");
+	assert.ok(Math.abs(yesterday.yesterdayPnl - 13) < 1e-9, "昨日盈亏 = 1000×0.013（浮点尾巴可接受）");
+	assert.ok(Math.abs(metrics.pnl - 106) < 1e-9);
+});
+
+//#endregion
+
 //#region 5) 路由：snapshot
 
 section("5) 路由：snapshot");
@@ -534,7 +588,7 @@ await okAsync("snapshot：键集合、数值、summary 汇总都对", async () =
 	assert.equal(body.funds.length, 2);
 	assert.deepEqual(
 		Object.keys(body.funds[0]).sort(),
-		["code", "costNav", "distanceToCostPct", "estimateAvailable", "estimateNav", "estimateTime", "latestDate", "latestNav", "marketValue", "name", "neededRisePct", "pnl", "shares", "stale", "unwindProgressPct", "unwound"]
+		["code", "costNav", "distanceToCostPct", "estimateAvailable", "estimateNav", "estimateTime", "latestDate", "latestNav", "marketValue", "name", "neededRisePct", "pnl", "prevDate", "prevNav", "shares", "stale", "unwindProgressPct", "unwound", "yesterdayPct", "yesterdayPnl"]
 	);
 	const row = body.funds.find((f) => f.code === "161616");
 	assert.equal(row.shares, 1000);
@@ -553,10 +607,19 @@ await okAsync("snapshot：键集合、数值、summary 汇总都对", async () =
 	assert.equal(typeof body.summary.fundTotalPnl, "number");
 	assert.deepEqual(
 		Object.keys(body.summary).sort(),
-		["fundMarketValue", "fundTotalCost", "fundTotalPnl", "fundTotalReturnPct"]
+		["fundMarketValue", "fundTotalCost", "fundTotalPnl", "fundTotalReturnPct", "fundYesterdayDate", "fundYesterdayPct", "fundYesterdayPnl"]
 	);
 	assert.equal(body.summary.fundTotalCost, 5500, "成本 = Σ(份额 × 成本净值) = 1000×1.5 + 2000×2.0");
 	assert.equal(body.summary.fundTotalReturnPct, -12.4, "收益率 = 浮盈 / 成本 = -682 / 5500");
+	// 昨日参考盈亏：两期净值 1.593 → 1.606，份额 1000 与 2000
+	assert.ok(Math.abs(row.yesterdayPnl - 13) < 1e-9, `逐行昨日盈亏 = 1000×0.013，实际 ${row.yesterdayPnl}`);
+	assert.equal(row.yesterdayPct, 0.82);
+	assert.equal(row.prevNav, 1.593);
+	assert.equal(row.prevDate, D2);
+	assert.ok(Math.abs(body.summary.fundYesterdayPnl - 39) < 1e-9, "汇总 = 13 + 26");
+	// 分母是昨收市值（4818-39=4779），不是今天的市值
+	assert.equal(body.summary.fundYesterdayPct, 0.82, "39/4779×100 四舍五入到 0.82");
+	assert.equal(body.summary.fundYesterdayDate, D1, "两只基金同期披露 → 给出统一净值日");
 });
 
 await okAsync("snapshot：全部持仓都取不到净值 → 市值/浮盈/收益率为 null，成本照常给（只依赖份额）", async () => {
@@ -699,7 +762,7 @@ await okAsync("history：历史净值 + 阶段涨幅（口径在 Host，客户�
 	assert.equal(body.fund.costNav, null);
 	assert.deepEqual(
 		Object.keys(body.fund).sort(),
-		["code", "costNav", "distanceToCostPct", "estimateAvailable", "estimateNav", "estimateTime", "latestDate", "latestNav", "marketValue", "name", "neededRisePct", "pnl", "shares", "stale", "unwindProgressPct", "unwound"]
+		["code", "costNav", "distanceToCostPct", "estimateAvailable", "estimateNav", "estimateTime", "latestDate", "latestNav", "marketValue", "name", "neededRisePct", "pnl", "prevDate", "prevNav", "shares", "stale", "unwindProgressPct", "unwound", "yesterdayPct", "yesterdayPnl"]
 	);
 });
 

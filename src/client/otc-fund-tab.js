@@ -190,6 +190,11 @@ export function OtcFundTab({ active = true, onOpen, bump = 0 }) {
 	const marketValue = num(summary.fundMarketValue);
 	const totalCost = num(summary.fundTotalCost);
 	const returnPct = num(summary.fundTotalReturnPct);
+	// 昨日参考盈亏：最近两个已披露净值之差 × 份额（Host 算好）。注意它与「浮动盈亏」
+	// 完全不同 —— 浮盈是相对成本的历史累计，昨日只是最近一期披露那天的涨跌。
+	const yesterdayPnl = num(summary.fundYesterdayPnl);
+	const yesterdayPct = num(summary.fundYesterdayPct);
+	const yesterdayDate = typeof summary.fundYesterdayDate === "string" ? summary.fundYesterdayDate : "";
 	const updated = data?.updatedAt === void 0 || data?.updatedAt === "" ? "" : clockOf(data.updatedAt);
 	const summaryBar = h(
 		"div",
@@ -202,6 +207,18 @@ export function OtcFundTab({ active = true, onOpen, bump = 0 }) {
 		// A 股口径：盈利红、亏损绿（trend() 与自选页持仓汇总同一套，别反过来）。
 		h("span", null, "浮动盈亏 ", h("b", { className: trend(fundPnl) }, fmtSign(fundPnl))),
 		returnPct === null ? null : h("span", null, "收益率 ", h("b", { className: trend(returnPct) }, fmtPct(returnPct))),
+		h(
+			"span",
+			{
+				title:
+					yesterdayDate === ""
+						? "份额 × 最近两个已披露净值之差（基金净值每日披露一次，最新一期即昨日涨跌）"
+						: `份额 × 最近两个已披露净值之差，本期净值日 ${yesterdayDate}`,
+			},
+			"昨日参考盈亏 ",
+			yesterdayPnl === null ? h("b", { className: "lkb-posEmpty" }, "—") : h("b", { className: trend(yesterdayPnl) }, fmtSign(yesterdayPnl)),
+			yesterdayPct === null || yesterdayPnl === null ? null : h("b", { className: trend(yesterdayPct) }, `　${fmtPct(yesterdayPct)}`)
+		),
 		updated === "" ? null : h("span", { className: "lkb_fundDim" }, `更新于 ${updated}`)
 	);
 	const body = !(data !== null) && loading

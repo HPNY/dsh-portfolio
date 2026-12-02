@@ -14,6 +14,57 @@ function numOrNull(v) {
 	return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * 持仓汇总的数值口径（纯函数，便于单测）。
+ *
+ * 三笔账各算各的，互不代替：
+ *   市值     = Σ 现价 × 股数
+ *   浮动盈亏 = 市值 − 成本（相对**买入成本**，跨天累计）
+ *   今日参考盈亏 = Σ(现价 − 昨收) × 股数（只算**今天**这一天）
+ *
+ * 今日的收益率分母用「昨收市值」而不是成本：分母与分子必须同源，否则这个百分比
+ * 会变成浮动收益率的一个变体，两列看起来像重复指标。
+ *
+ * 昨收缺失（0/null）的行不参与今日盈亏 —— 按 0 算会把「停牌没昨收」显示成
+ * 「今天不涨不跌」，那是编数据。此时 dayRows < rows.length，界面要如实标注。
+ *
+ * @param {{qty?: any, cost?: any}[]} rows 已带持仓的行
+ * @param {(code: string) => any} quoteOf 取行情的函数
+ */
+export function positionSummaryNums(rows, quoteOf) {
+	let mv = 0;
+	let costSum = 0;
+	let dayPnl = 0;
+	let dayBase = 0;
+	let dayRows = 0;
+	let pricedRows = 0;
+	for (const it of rows) {
+		const quote = quoteOf(it.code);
+		const px = numOrNull(quote?.price);
+		const qty = numOrNull(it.qty);
+		if (px === null || qty === null) continue;
+		pricedRows += 1;
+		mv += px * qty;
+		costSum += (numOrNull(it.cost) ?? 0) * qty;
+		const prevClose = numOrNull(quote?.prevClose);
+		if (prevClose === null || prevClose <= 0) continue;
+		dayPnl += (px - prevClose) * qty;
+		dayBase += prevClose * qty;
+		dayRows += 1;
+	}
+	const plSum = mv - costSum;
+	return {
+		pricedRows,
+		mv,
+		costSum,
+		plSum,
+		pctSum: costSum > 0 ? (plSum / costSum) * 100 : null,
+		dayPnl,
+		dayRows,
+		dayPct: dayRows > 0 && dayBase > 0 ? (dayPnl / dayBase) * 100 : null,
+	};
+}
+
 /** 排序字段 → 中文列名（提示文案用，避免把内部字段名直接展示给用户）。 */
 const SORT_LABELS = {
 	name: "名称",
@@ -476,16 +527,13 @@ export function WatchlistTab({ onOpen, bump }) {
 	const posRows = shown.filter((it) => Number(it.qty) > 0 && Number(it.cost) > 0);
 	let posSummary = null;
 	if (posRows.length > 0) {
-		let mv = 0;
-		let costSum = 0;
-		for (const it of posRows) {
-			const px = byCode.get(it.code)?.price;
-			if (px === null || px === void 0 || !Number.isFinite(px)) continue;
-			mv += px * Number(it.qty);
-			costSum += Number(it.cost) * Number(it.qty);
-		}
-		const plSum = mv - costSum;
-		const pctSum = costSum > 0 ? (plSum / costSum) * 100 : null;
+		const { mv, costSum, plSum, pctSum, dayPnl, dayPct, dayRows } = positionSummaryNums(posRows, (code) => byCode.get(code));
+		const dayTip =
+			dayRows === 0
+				? "还没有昨收价，算不出今日参考盈亏"
+				: dayRows < posRows.length
+					? `按已拿到昨收价的 ${dayRows}/${posRows.length} 只计算（其余暂缺昨收）`
+					: "按现价与昨收价计算：Σ(现价−昨收)×股数，未扣手续费";
 		posSummary = h(
 			"div",
 			{ className: "lkb-posSummary" },
@@ -493,7 +541,16 @@ export function WatchlistTab({ onOpen, bump }) {
 			h("span", null, "市值 ", h("b", null, fmtAmount(mv))),
 			h("span", null, "成本 ", h("b", null, fmtAmount(costSum))),
 			h("span", null, "浮动盈亏 ", h("b", { className: trend(plSum) }, fmtSign(plSum))),
-			pctSum !== null ? h("span", null, "收益率 ", h("b", { className: trend(pctSum) }, fmtPct(pctSum))) : null
+			pctSum !== null ? h("span", null, "收益率 ", h("b", { className: trend(pctSum) }, fmtPct(pctSum))) : null,
+			h(
+				"span",
+				{ title: dayTip },
+				"今日参考盈亏 ",
+				dayRows === 0
+					? h("b", { className: "lkb-posEmpty" }, "—")
+					: h("b", { className: trend(dayPnl) }, fmtSign(dayPnl)),
+				dayRows === 0 || dayPct === null ? null : h("b", { className: trend(dayPct) }, `　${fmtPct(dayPct)}`)
+			)
 		);
 	}
 	// 预警卡片:已有预警或正在新建时显示。
