@@ -84,9 +84,11 @@ console.log("== ② x 坐标按全天槽位，与数据条数无关 ==");
 	// 收盘那一笔必须落在最右端
 	assert.ok(Math.abs(xc("1500") / W - (240.5 / 241)) < 1e-9, "15:00 落在最右端");
 	// 只查 MinuteChart 自己的函数体：FflowChart 也用 `W / n`（它是离散柱状图，
-	// 按根数铺满是正确的），整文件范围的正则会把两者混在一起。
+	// 按根数铺满是正确的），整文件范围的正则会把两者混在一起。切片终点取紧随
+	// MinuteChart 之后的那个顶层函数（现在是 FiveDayChart，也是分时口径，同样
+	// 按 241 槽铺满，不参与这条断言）。
 	const start = detailSrc.indexOf("function MinuteChart(");
-	const body = detailSrc.slice(start, detailSrc.indexOf("function FflowChart("));
+	const body = detailSrc.slice(start, detailSrc.indexOf("function FiveDayChart("));
 	assert.ok(start > 0 && body.length > 1000, "应能切出 MinuteChart 函数体");
 	assert.doesNotMatch(body, /const step = W \/ n;/, "分时图不得再按数据长度算步长");
 	assert.match(body, /const step = W \/ MINUTE_SLOTS;/, "分时图步长按全天槽位数算");
@@ -113,7 +115,7 @@ console.log("== ③ 成交量柱是逐分钟量（不是累计量） ==");
 	assert.deepEqual(volBars(null), []);
 	assert.doesNotThrow(() => volBars([{ time: "0930", price: 1 }, { time: "0931", price: 1, volume: "x" }]));
 	// 接线：画柱与提示都必须用差分后的值，不能再用累计量
-	const mc = detailSrc.slice(detailSrc.indexOf("function MinuteChart("), detailSrc.indexOf("function FflowChart("));
+	const mc = detailSrc.slice(detailSrc.indexOf("function MinuteChart("), detailSrc.indexOf("function FiveDayChart("));
 	assert.match(mc, /const bars = minuteVolumeBars\(pts\);/, "柱子数据来自差分函数（用过滤后的点）");
 	assert.match(mc, /h\(\"b\", null, fmtVol\(bars\[hi\]\)\)/, "提示里的量也用逐分钟量");
 	assert.doesNotMatch(mc, /fmtVol\(hb\.volume\)/, "分时图提示不得再用累计量（K 线的量是逐日量，不受影响）");

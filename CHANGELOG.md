@@ -3,6 +3,31 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.26.9] - 2026-12-02
+
+「五日」档改成雪球式五日分时。用户的原话是「五日的展示同雪球的」。
+
+原来「五日」是 5 根日 K 蜡烛，和日 K 只差根数，看盘时要的是**连续 5 个交易日的分时走势拼在一条轴上**：一眼看出这周在哪个价位反复、哪天放量。
+
+### Changed
+
+- **「五日」改为连续分时折线**：横轴是 5 个交易日 × 241 个交易分钟的固定槽位（共 1205 格），折线只画到最后一笔，当天还没走到的时段留白。原来走的是 `period=m5day` 的日 K 聚合（`AGG.m5day: { base: "m1", kind: "days", days: 5, count: 600 }`），画的是蜡烛。
+- **新增专用数据源 `/api/leekbox/fiveday`**：腾讯 `appstock/app/day/query` 一次就返回 5 个交易日的逐分钟数据，比按 `minute/query` 拉 5 天少四次往返。上游按「今天 → 往前」倒序给，服务端 `.sort((a, b) => a.date.localeCompare(b.date))` 转成正序；缓存 `name: "fiveDay"`、`ttlMs: () => sessionTtl(20 * 1000)`、`max: 40`，与分时同量级（盘中最后一分钟一直在变）。
+- **纵轴改成「以窗口前一交易日收盘价为 0%」的对称百分比轴**：`fiveDayAxis(prices, ref)` 取 `base = days[0].prec`（最早那天的 `prec`，也就是这 5 天之前那一天收盘），`range = max(|p - base| / base)` 再乘 1.04 留 4% 余量、向上取到 0.5% 的整数倍，上下等幅。右侧刻度显示 `+x.xx% / 0.00% / -x.xx%`（红/灰/绿），左侧同时给绝对价格。
+- **成交量柱按分钟逐根画**：`minuteVolumeBars` 把上游的当日累计量差分回逐分钟量；柱色按「这一分钟相对上一分钟」涨红跌绿（跨日第一根跟 `base` 比），与雪球一致。
+- **日分隔虚线 + 日期轴**：每个交易日之间一条虚线把 5 天切开，横轴每天一个 `MM-DD` 刻度居中在自己那一段。
+- **十字光标与提示卡**：悬停按列号找最近的一笔（折线是稀疏的，每天只有已走完的分钟），提示显示 `11-30 10:30 | 价 5.06 | 幅 -0.59% | 量 386手`。
+- 盘中「五日」每 20 秒随行情推进（新增一条 `useTradingInterval`，`if (period !== "m5day") return;`），标题显示「五日分时」。
+
+### Fixed
+
+- **五日档不再走 `count=1300` 的 m1 聚合**：`period === "m5day"` 时改用 `API.fiveDay`，K 线的 `count` 统一回 120，少拉一大坨用不上的 1 分钟 K。
+
+### Tests
+
+- 新增 `five-day-test.mjs`（4 节）：客户端走专用路由而非 `period=m5day` 的 kline、`fiveDaySeries` 的跨日槽位拼接（`x = d * 241 + slot`）与逐分钟量差分、`fiveDayAxis` 的基准/余量/取整口径、`/fiveday` 路由的 5 天正序与 `base` 取值、缺 `code` 返回 400。
+- `minute-axis-test.mjs` 的切片终点从 `function FflowChart(` 改成 `function FiveDayChart(`：`FiveDayChart` 插在 `MinuteChart` 与 `FflowChart` 之间后，被误并进 `MinuteChart` 的函数体，触发「不该出现 `fmtVol(hb.volume)`」的反向断言。
+- 28 个套件全部通过。
 ## [0.26.8] - 2026-12-02
 
 分时图改为全天固定轴。用户的原话是「正常的分时图是显示今天一天的整体，根据实际走势显示对应折线，插件中的分时图是直接从开盘到当前时间，改为和其他证券一样显示」。

@@ -52,7 +52,7 @@
 
 ## 功能亮点
 
-- 📈 **实时行情与大盘指数** — 上证 / 深成 / 创业板 / 科创50，13 项实时指标；个股详情（整页详情 / 浮窗对比 / **悬停预览**）带**盘中实时刷新**的当日分时图、日/周/月/5分/30分前复权 K 线（MA5/10/20 + 成交量 + 十字光标）、主力资金流向柱状图、F10 财务摘要。
+- 📈 **实时行情与大盘指数** — 上证 / 深成 / 创业板 / 科创50，13 项实时指标；个股详情（整页详情 / 浮窗对比 / **悬停预览**）带**盘中实时刷新**的当日分时图、**雪球式五日分时**（5 天连成一条折线、日分隔虚线、以窗口前一日收盘为 0% 的对称百分比轴、逐分钟量柱、每天一个日期刻度）、日/周/月/5分/30分前复权 K 线（MA5/10/20 + 成交量 + 十字光标）、主力资金流向柱状图、F10 财务摘要。
 - ⭐ **自选股 + 持仓盈亏 + 价格预警** — 分组管理，按持仓成本实时计算浮动盈亏与收益率；行内设置「涨到 / 跌破 / 涨跌幅达到」阈值，交易时段自动盯盘，触发后 toast + 浏览器通知 + 蜂鸣。
 - ↕️ **表格排序与自定义顺序** — 自选与基金表格都支持点表头按列排序（升序 / 降序 / 取消），也支持**拖拽行**排成你自己的顺序，顺序存到服务端，重开页面仍在。见[排序与自定义顺序](#排序与自定义顺序)。
 - 🔍 **选股器** — 四种模式：13 项技术信号加权评分排序、7 个预设策略的并行交集（交叉选股）、35 个量化因子组合（5 个因子预设），以及从 7×24 快讯提取热点的事件驱动；信号与因子定义集中在服务端，界面按元数据自动渲染。
@@ -135,7 +135,7 @@ ln -s "<本仓库路径>" "$DSH_HOME/profiles/web/node_modules/dsh-portfolio"
 
 ## 数据源
 
-- 实时行情 / 指数 / 分时 / K线：腾讯财经（qt.gtimg.cn / web.ifzq.gtimg.cn / ifzq.gtimg.cn）
+- 实时行情 / 指数 / 分时 / 五日分时 / K线：腾讯财经（qt.gtimg.cn / web.ifzq.gtimg.cn / ifzq.gtimg.cn；五日走 `appstock/app/day/query`，一次拿 5 个交易日的逐分钟数据）
 - F10 财务摘要：东方财富 F10 报表（datacenter.eastmoney.com，双主机回退）
 - 榜单 / 选股：东方财富（push2.eastmoney.com，多镜像自动回退）
 - 搜索：本地全市场索引（东方财富 push2 clist 快照，约 8 千只标的，缓存 6 小时）+ 腾讯 smartbox 全拼兜底 + 批量实时行情（qt.gtimg.cn）；索引未就绪时自动回退东方财富 searchadapter
@@ -261,7 +261,7 @@ ln -s "<本包路径>" "$DSH_HOME/profiles/web/node_modules/dsh-portfolio"
 
 - 入口与骨架：`entry.js`（slot 注册）、`panel.js`（页面骨架 / 页签 / 整页详情 / 浮窗）、`styles.js`（全部样式，含容器查询断点）、`core.js`（API 常量、请求封装、主题、通知）
 - 七个页签：`indices-tab.js`、`market-tab.js`、`watchlist-tab.js`、`screener-tab.js`、`news-tab.js`、`analysis-tab.js`、`otc-fund-tab.js`
-- 详情与交互：`detail.js`（个股，三档变体 page/rail/preview；分时图的时隙映射 `minuteSlotIndex`、全天刻度 `MINUTE_TICKS`、过滤与差分 `minutePlotPoints` / `minuteVolumeBars` 都是纯函数，由 `minute-axis-test.mjs` 单测）、`fund-detail.js`（基金，同套变体）、`hover-preview.js`（悬停预览，延迟/宽限/单例/指针定位）、`table-sort.js` + `table-sort-core.js`（表头排序与拖拽自定义顺序）、`settings.js`（全局设置）、`sentiment.js`（情绪温度计）、`star.js`、`icon.js`
+- 详情与交互：`detail.js`（个股，三档变体 page/rail/preview；分时图的时隙映射 `minuteSlotIndex`、全天刻度 `MINUTE_TICKS`、过滤与差分 `minutePlotPoints` / `minuteVolumeBars` 都是纯函数，由 `minute-axis-test.mjs` 单测；五日图的跨日拼接 `fiveDaySeries` 与对称百分比轴 `fiveDayAxis` 由 `five-day-test.mjs` 单测）、`fund-detail.js`（基金，同套变体）、`hover-preview.js`（悬停预览，延迟/宽限/单例/指针定位）、`table-sort.js` + `table-sort-core.js`（表头排序与拖拽自定义顺序）、`settings.js`（全局设置）、`sentiment.js`（情绪温度计）、`star.js`、`icon.js`
 - `react.js` — 极薄的 React 适配层（由宿主注入 React）
 
 ### 选股模块
@@ -289,7 +289,7 @@ ln -s "<本包路径>" "$DSH_HOME/profiles/web/node_modules/dsh-portfolio"
 不需要。行情、指数、K 线、榜单、龙虎榜、快讯全部来自公开免费接口（腾讯财经 / 东方财富 / 新浪财经 / 金十数据）。唯一需要你自备凭据的是 AI 个股分析里的模型密钥。
 
 **行情有多实时？**
-交易时段内按页签轮询：自选 15 秒、大盘与基金 30 秒、情绪温度计与快讯 60 秒；盘中开着的详情页报价 10 秒、分时 20 秒跟着刷新。非交易时段、页面在后台时**不发请求**，回到前台立刻补一次。
+交易时段内按页签轮询：自选 15 秒、大盘与基金 30 秒、情绪温度计与快讯 60 秒；盘中开着的详情页报价 10 秒、分时与五日分时 20 秒跟着刷新。非交易时段、页面在后台时**不发请求**，回到前台立刻补一次。
 
 **拖拽排好的顺序为什么重进又复原了？**
 先看有没有「保存排序失败：…」的提示——有提示说明提交真的失败了（集合在别处变了、或请求没到服务端），界面会把顺序**弹回原位**，不会假装成功。没有提示却复原，多半是宿主还在跑旧的服务端代码（`lib/` 改动需要 profile 重新组合或重启进程才生效），刷新页面解决不了。另外**按列排序生效期间拖拽是停用的**，这是设计如此，不是 bug。

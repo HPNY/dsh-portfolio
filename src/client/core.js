@@ -18,6 +18,7 @@ export const API = {
 	watchlist: "/api/leekbox/watchlist",
 	watchlistReorder: "/api/leekbox/watchlist/reorder",
 	minute: "/api/leekbox/minute",
+	fiveDay: "/api/leekbox/fiveday",
 	alerts: "/api/leekbox/alerts",
 	screener: "/api/leekbox/screener",
 	screenerMeta: "/api/leekbox/screener/meta",

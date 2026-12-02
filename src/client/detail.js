@@ -326,6 +326,43 @@ export function minuteVolumeBars(points) {
 	return out;
 }
 
+
+/** 五日图的数据：把连续 N 个交易日的分时首尾相接，横轴按「日序号 × 241 + 当日槽位」
+ *  铺开（与单日分时共用同一套槽位定义），返回项里的 x 就是合并后的列号。 */
+export function fiveDaySeries(days) {
+	const out = [];
+	const list = Array.isArray(days) ? days : [];
+	for (let d = 0; d < list.length; d++) {
+		const pts = minutePlotPoints(list[d]?.points);
+		const bars = minuteVolumeBars(pts);
+		for (let i = 0; i < pts.length; i++) {
+			out.push({
+				day: d,
+				date: String(list[d]?.date ?? ""),
+				time: pts[i].time,
+				price: pts[i].price,
+				volume: bars[i],
+				x: d * MINUTE_SLOTS + pts[i].slot
+			});
+		}
+	}
+	return out;
+}
+
+/** 五日图的纵轴：以「窗口前一天的收盘价」为 0%，上下等幅对称——雪球就是这么画的。
+ *  实测雪球五日图的上下界正是 ref*(1±r)、中线 0% 落在 ref 上；用区间中值会与参考图
+ *  对不上（两者只在数据恰好对称时重合）。r 留 4% 余量后向上取到 0.5% 的整倍，
+ *  这样右轴读出来是 2.5% / 5.0% 这类整数，而不是 8.27%。 */
+export function fiveDayAxis(prices, ref) {
+	const list = (Array.isArray(prices) ? prices : []).map(Number).filter((v) => Number.isFinite(v) && v > 0);
+	const base = Number(ref) > 0 ? Number(ref) : list[0] ?? 0;
+	if (!(base > 0) || list.length === 0) return { base: 0, range: 0, min: 0, max: 0 };
+	let raw = 0;
+	for (const p of list) raw = Math.max(raw, Math.abs(p - base) / base);
+	const range = Math.max(0.005, Math.ceil(raw * 1.04 * 200) / 200);
+	return { base, range, min: base * (1 - range), max: base * (1 + range) };
+}
+
 function MinuteChart({ points, prevClose, date }) {
 	const [hover, setHover] = useState(null);
 	const kwrapRef = useRef(null);
@@ -474,6 +511,122 @@ function MinuteChart({ points, prevClose, date }) {
 		)
 	);
 }
+
+/** 五日分时图（对齐雪球的「五日」档）：5 个交易日的逐分钟走势首尾相接成一条连续
+ *  折线，日与日之间用虚线分隔；右轴不是「相对昨收的涨跌幅」，而是以窗口前一交易日
+ *  收盘价为 0%、上下等幅的对称百分比（雪球实测就是这样：ref*(1±r) 正好是上下界）。 */
+function FiveDayChart({ data }) {
+	const [hover, setHover] = useState(null);
+	const kwrapRef = useRef(null);
+	const W = 900;
+	const PRICE_H = 188;
+	const GAP = 10;
+	const VOL_H = 52;
+	const H = PRICE_H + GAP + VOL_H;
+	const days = Array.isArray(data?.days) ? data.days : [];
+	const pts = fiveDaySeries(days);
+	if (pts.length < 2) return h("div", { className: "lkb-empty" }, "暂无五日分时数据");
+	const n = pts.length;
+	// 横轴按「天数 × 241 槽」铺开，每天占等宽的一段；盘中最后一天只画到当前时刻。
+	const total = Math.max(1, days.length * MINUTE_SLOTS);
+	const step = W / total;
+	const xc = (i) => (pts[i].x + 0.5) * step;
+	const axis = fiveDayAxis(pts.map((p) => p.price), data?.base);
+	const base = axis.base;
+	const span = axis.max - axis.min;
+	const py = (v) => 4 + (1 - (v - axis.min) / (span > 0 ? span : 1)) * (PRICE_H - 8);
+	const pctAt = (v) => (base > 0 ? (v - base) / base * 100 : null);
+	const maxVol = Math.max(...pts.map((p) => p.volume)) || 1;
+	const volBase = PRICE_H + GAP + VOL_H - 2;
+	const vh = (v) => Math.max(1, (Number(v) || 0) / maxVol * (VOL_H - 6));
+	const barW = Math.max(1, step * 0.7);
+	// 柱子按「这一分钟相对上一分钟」上色（与雪球一致）：跨日的第一根跟当天开盘价比。
+	const barColor = (i) => {
+		const prev = i > 0 && pts[i - 1].day === pts[i].day ? pts[i - 1].price : base;
+		return pts[i].price >= prev ? UP_COLOR : DOWN_COLOR;
+	};
+	const onMove = (e) => {
+		const rect = e.currentTarget.getBoundingClientRect();
+		if (rect.width <= 0) return;
+		const col = Math.round((e.clientX - rect.left) / rect.width * total - 0.5);
+		// 命中的是列号，折线是稀疏的（每天只有已走完的那些分钟）：找列号最接近的一笔。
+		let best = 0;
+		let bestGap = Infinity;
+		for (let i = 0; i < n; i++) {
+			const gap = Math.abs(pts[i].x - col);
+			if (gap < bestGap) {
+				bestGap = gap;
+				best = i;
+			}
+		}
+		setHover({ i: best, x: e.clientX - rect.left, y: e.clientY - rect.top });
+	};
+	const fmtT = (t) => /^\d{4}$/.test(String(t ?? "")) ? `${String(t).slice(0, 2)}:${String(t).slice(2)}` : String(t ?? "");
+	const yTicks = [axis.max, base, axis.min];
+	const gridYs = [0, 1 / 3, 2 / 3, 1].map((f) => 4 + f * (PRICE_H - 8));
+	const hi = hover === null ? n - 1 : hover.i;
+	const hb = pts[hi];
+	const hPct = pctAt(hb.price);
+	const tipW = 156;
+	const tipH = 118;
+	const wrapW = kwrapRef.current !== null && kwrapRef.current.clientWidth > 0 ? kwrapRef.current.clientWidth : W;
+	const tipLeft = hover === null ? 0 : hover.x + 14 + tipW > wrapW ? Math.max(0, hover.x - 14 - tipW) : hover.x + 14;
+	const tipTop = hover === null ? 0 : hover.y + 14 + tipH > H ? Math.max(0, hover.y - 14 - tipH) : hover.y + 14;
+	const pricePts = pts.map((p, i) => `${xc(i).toFixed(1)},${py(p.price).toFixed(1)}`).join(" ");
+	const lastX = xc(n - 1);
+	const lastY = py(pts[n - 1].price);
+	return h(
+		"div",
+		null,
+		h(
+			"div",
+			{ className: "lkb-kwrap", ref: kwrapRef, onMouseMove: onMove, onMouseLeave: () => setHover(null) },
+			h(
+				"svg",
+				{ viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", style: { width: "100%", height: H, display: "block" } },
+				gridYs.map(
+					(y, gi) => h("line", { key: "g" + gi, x1: 0, x2: W, y1: y, y2: y, stroke: "var(--dsw-alias-border-l1,#eceef1)", strokeWidth: 0.6, vectorEffect: "non-scaling-stroke" })
+				),
+				// 日分隔线：每两个交易日之间一条虚线，视觉上把 5 天切成 5 段。
+				days.map((_, d) => d === 0 ? null : h("line", { key: "d" + d, x1: d * MINUTE_SLOTS * step, x2: d * MINUTE_SLOTS * step, y1: 0, y2: volBase, stroke: "var(--dsw-alias-border-l1,#eceef1)", strokeDasharray: "3 3", strokeWidth: 0.8, vectorEffect: "non-scaling-stroke" })),
+				base > 0 ? h("line", { x1: 0, x2: W, y1: py(base), y2: py(base), stroke: "#868e96", strokeDasharray: "4 3", strokeWidth: 0.8, vectorEffect: "non-scaling-stroke", opacity: 0.8 }) : null,
+				pts.map((p, i) => h("rect", { key: "v" + i, x: xc(i) - barW / 2, y: volBase - vh(p.volume), width: barW, height: vh(p.volume), fill: barColor(i), opacity: 0.55 })),
+				h("polyline", { points: pricePts, fill: "none", stroke: "#4263eb", strokeWidth: 1.2, vectorEffect: "non-scaling-stroke" }),
+				h("line", { x1: lastX, x2: lastX, y1: 2, y2: volBase, stroke: "#4263eb", strokeDasharray: "2 3", strokeWidth: 0.8, vectorEffect: "non-scaling-stroke", opacity: 0.45 }),
+				h("circle", { cx: lastX, cy: lastY, r: 2.4, fill: "#4263eb" }),
+				h("line", { x1: 0, x2: W, y1: PRICE_H + GAP / 2, y2: PRICE_H + GAP / 2, stroke: "var(--dsw-alias-border-l1,#eceef1)", strokeWidth: 0.6, vectorEffect: "non-scaling-stroke" }),
+				hover === null ? null : h("line", { x1: xc(hi), x2: xc(hi), y1: 2, y2: volBase, stroke: "#868e96", strokeDasharray: "4 3", strokeWidth: 0.8, vectorEffect: "non-scaling-stroke" })
+			),
+			h(
+				"div",
+				{ className: "lkb-maxis" },
+				yTicks.map((t, ti) => h("span", { key: "l" + ti, className: "lkb-maxL", style: { top: Math.max(10, Math.min(PRICE_H - 2, py(t))) } }, fmt(t))),
+				base > 0 ? yTicks.map((t, ti) => h("span", { key: "r" + ti, className: "lkb-maxR " + trend(pctAt(t)), style: { top: Math.max(10, Math.min(PRICE_H - 2, py(t))) } }, fmtPct(pctAt(t)))) : null
+			),
+			hover === null ? null : h(
+				"div",
+				{ className: "lkb-kTip", style: { left: tipLeft, top: tipTop } },
+				h("div", { className: "tipDate" }, `${minuteDateLabel(hb.date)} ${fmtT(hb.time)}`),
+				h("span", null, "价"),
+				h("b", { className: trend(hPct) }, fmt(hb.price)),
+				h("span", null, "幅"),
+				h("b", { className: trend(hPct) }, fmtPct(hPct)),
+				h("span", null, "量"),
+				h("b", null, fmtVol(hb.volume))
+			),
+			h(
+				"div",
+				{ className: "lkb-kaxis" },
+				// 每天一个日期刻度，居中放在那一段的中间（雪球五日轴就是这个样子）。
+				days.map((d, di) => h(
+					"span",
+					{ key: "a" + di, style: { left: `${((di * MINUTE_SLOTS + MINUTE_SLOTS / 2) / total) * 100}%` } },
+					minuteDateLabel(d.date)
+				))
+			)
+		)
+	);
+}
 function FflowChart({ rows }) {
 	const [hover, setHover] = useState(null);
 	const W = 900;
@@ -541,6 +694,8 @@ export function StockDetailContent({ code, name, isIndex, onWatched, variant = "
 	const [q, setQ] = useState(null);
 	const [klines, setKlines] = useState([]);
 	const [minute, setMinute] = useState(null);
+	// 「五日」档的数据形状与单日分时完全不同（多天 + 纵轴基准），单独存一份。
+	const [fiveDay, setFiveDay] = useState(null);
 	// 默认「分时」，与雪球 / 同花顺一致：打开详情第一眼就是当日实时走势，
 	// 而不是藏在周期行第 4 个按钮里（此前默认日K，用户以为没有分时图）。
 	const [period, setPeriod] = useState("today");
@@ -606,7 +761,26 @@ export function StockDetailContent({ code, name, isIndex, onWatched, variant = "
 			};
 		}
 		setMinute(null);
-		api(API.kline + `?code=${code}&period=${period}&count=${period === "m5day" ? 1300 : 120}&fq=qfq`).then((d) => {
+		// 「五日」走专用路由：腾讯 day/query 一次给 5 天逐分钟，比 K 线聚合准得多
+		// （聚合出来的 1 分钟线在盘中缺最后一根，且没有「前一日收盘」这个纵轴基准）。
+		if (period === "m5day") {
+			api(API.fiveDay + `?code=${code}`).then((d) => {
+				if (alive) {
+					setFiveDay(d ?? null);
+					setKlines([]);
+				}
+			}).catch((e) => {
+				if (alive) {
+					setFiveDay(null);
+					setKError(describeError(e));
+				}
+			});
+			return () => {
+				alive = false;
+			};
+		}
+		setFiveDay(null);
+		api(API.kline + `?code=${code}&period=${period}&count=120&fq=qfq`).then((d) => {
 			if (alive) setKlines(d.klines ?? []);
 		}).catch((e) => {
 			if (alive) {
@@ -670,6 +844,16 @@ export function StockDetailContent({ code, name, isIndex, onWatched, variant = "
 		() => {
 			if (period !== "today") return;
 			api(API.minute + `?code=${code}`).then((d) => setMinute(d ?? null)).catch(() => {
+			});
+		},
+		2e4,
+		[code, period]
+	);
+	// 「五日」同样要在盘中推进：它的最后一笔就是今天当前那一分钟。
+	useTradingInterval(
+		() => {
+			if (period !== "m5day") return;
+			api(API.fiveDay + `?code=${code}`).then((d) => setFiveDay(d ?? null)).catch(() => {
 			});
 		},
 		2e4,
@@ -779,7 +963,7 @@ export function StockDetailContent({ code, name, isIndex, onWatched, variant = "
 				h(
 					"div",
 					{ className: "lkb-chartTitle" },
-					h("span", null, period === "today" ? "当日分时" : "K线"),
+					h("span", null, period === "today" ? "当日分时" : period === "m5day" ? "五日分时" : "K线"),
 					h(
 						"span",
 						{ className: "lkb-periodRow" },
@@ -789,7 +973,7 @@ export function StockDetailContent({ code, name, isIndex, onWatched, variant = "
 					)
 				),
 				kError === "" ? null : h("div", { className: "lkb-error" }, kError),
-				period === "today" ? h(MinuteChart, { points: minute?.points, prevClose: q?.prevClose, date: minute?.date }) : h(KlineChart, { klines })
+				period === "today" ? h(MinuteChart, { points: minute?.points, prevClose: q?.prevClose, date: minute?.date }) : period === "m5day" ? h(FiveDayChart, { data: fiveDay }) : h(KlineChart, { klines })
 			),
 			// 右栏紧凑版的尾部：持仓卡 → 预警表单（按需）→ 操作行（对应设计稿底部操作条）。
 			isRail ? posCard() : null,
