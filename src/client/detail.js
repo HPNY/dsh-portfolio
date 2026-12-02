@@ -194,9 +194,16 @@ function KlineChart({ klines, period }) {
 	const panStep = klinePanStep(count);
 	const atStart = win.start <= 0;
 	const atEnd = win.end >= n - 1;
+	// 图例做成小药丸（与市场页 .lkb-chip 一族同语言），颜色只落在药丸上，
+	// 不再是一排裸色小字——裸字在白色卡片里太散，和旁边的控件也连不成组。
 	const legend = MA_DEFS.map((d, mi) => {
 		const v = mas[mi][hIdx];
-		return h("span", { key: "lg" + d.n, className: "lkb-kleg ma" + d.n }, `MA${d.n} `, v === null || v === void 0 ? "—" : fmt(v));
+		return h(
+			"span",
+			{ key: "lg" + d.n, className: "lkb-kleg ma" + d.n },
+			h("span", { className: "lkb-klegName" }, "MA" + d.n),
+			h("b", null, v === null || v === void 0 ? "—" : fmt(v))
+		);
 	});
 	return h(
 		"div",
@@ -206,24 +213,40 @@ function KlineChart({ klines, period }) {
 			"div",
 			{ className: "lkb-kbar" },
 			h("span", { className: "lkb-klegend" }, h("span", { className: "lkb-klegCap" }, "均线"), legend),
+			// 右侧工具条沿用页签轨（.lkb_tabTrack）那套分段控件语言：一条浅底轨、
+			// 无边框文字按钮、激活态白底浮起；三组之间用细竖线分开。
 			h(
 				"span",
 				{ className: "lkb-ktools" },
-				h("button", { className: "lkb-kbtn", title: "放大（少看几根）", onClick: () => setSpan(klineZoomSpan(win.count, 1, n)) }, "＋"),
-				h("button", { className: "lkb-kbtn", title: "缩小（多看几根）", onClick: () => setSpan(klineZoomSpan(win.count, -1, n)) }, "－"),
-				h("button", { className: "lkb-kbtn", title: "往前看一段", disabled: atStart, onClick: () => setEnd(Math.max(win.count - 1, win.end - panStep)) }, "‹"),
-				h("button", {
-					className: "lkb-kbtn",
-					title: "往后看一段",
-					disabled: atEnd,
-					onClick: () => {
-						const next = Math.min(n - 1, win.end + panStep);
-						// 挪到最右端就回到「跟随最新」，让新 K 线自动接上。
-						setEnd(next >= n - 1 ? null : next);
-					}
-				}, "›"),
-				h("button", { className: "lkb-kbtn", title: "复位到默认区间", onClick: () => { setSpan(klineDefaultSpan(period)); setEnd(null); } }, "⟲"),
-				h("button", { className: "lkb-kbtn", "data-active": hollow ? "true" : "false", title: "切换空心 / 实心 K 线", onClick: () => setHollow((v) => !v) }, hollow ? "空心" : "实心")
+				h(
+					"span",
+					{ className: "lkb-kseg" },
+					h("button", { className: "lkb-kbtn", title: "放大（少看几根）", onClick: () => setSpan(klineZoomSpan(win.count, 1, n)) }, "＋"),
+					h("button", { className: "lkb-kbtn", title: "缩小（多看几根）", onClick: () => setSpan(klineZoomSpan(win.count, -1, n)) }, "－")
+				),
+				h("span", { className: "lkb-ksep" }),
+				h(
+					"span",
+					{ className: "lkb-kseg" },
+					h("button", { className: "lkb-kbtn", title: "往前看一段", disabled: atStart, onClick: () => setEnd(Math.max(win.count - 1, win.end - panStep)) }, "‹"),
+					h("button", {
+						className: "lkb-kbtn",
+						title: "往后看一段",
+						disabled: atEnd,
+						onClick: () => {
+							const next = Math.min(n - 1, win.end + panStep);
+							// 挪到最右端就回到「跟随最新」，让新 K 线自动接上。
+							setEnd(next >= n - 1 ? null : next);
+						}
+					}, "›")
+				),
+				h("span", { className: "lkb-ksep" }),
+				h(
+					"span",
+					{ className: "lkb-kseg" },
+					h("button", { className: "lkb-kbtn", title: "复位到默认区间", onClick: () => { setSpan(klineDefaultSpan(period)); setEnd(null); } }, "⟲"),
+					h("button", { className: "lkb-kbtn", "data-active": hollow ? "true" : "false", title: "切换空心 / 实心 K 线", onClick: () => setHollow((v) => !v) }, hollow ? "空心" : "实心")
+				)
 			)
 		),
 		h(
@@ -1003,13 +1026,16 @@ export function StockDetailContent({ code, name, isIndex, onWatched, variant = "
 	const item = (label, value, cls) => h("div", { className: "lkb-qItem" }, h("div", { className: "lkb-qLabel" }, label), h("div", { className: "lkb-qValue " + (cls ?? "") }, value));
 	// 操作行（原窗头按钮的去处）：自选开关 + 价格预警。详情页放内容顶部
 	// （紧贴面包屑），浮窗紧凑版放内容底部（对应设计稿的操作条）。
+	// 两个开关都是「轻量、可反复切换」的控件，用插件里到处在用的 .lkb-chip 药丸，
+	// 而不是 .lkb-btnGhost 那种 7×14 的大按钮——后者是对话框里的主/次操作，放在
+	// 详情页顶部比下面的报价卡还重，视觉上抢戏。
 	const actionsRow = h(
 		"div",
 		{ className: "lkb-detailActions" },
 		isIndex
 			? h("span", { className: "lkb-mktTag", title: "指数不可交易" }, "指数 · 不可交易")
-			: h("button", { className: "lkb-btnGhost", onClick: toggleWatch }, watching ? "★ 已自选" : "☆ 加自选"),
-		isIndex ? null : h("button", { className: "lkb-btnGhost", "data-active": alertOpen ? "true" : "false", onClick: () => setAlertOpen((v) => !v) }, "🔔 价格预警")
+			: h("button", { className: "lkb-chip", "data-active": watching ? "true" : "false", onClick: toggleWatch }, watching ? "★ 已自选" : "☆ 加自选"),
+		isIndex ? null : h("button", { className: "lkb-chip", "data-active": alertOpen ? "true" : "false", onClick: () => setAlertOpen((v) => !v) }, "🔔 价格预警")
 	);
 	const mkt = cnMarket(String(code ?? "").slice(0, 2).toUpperCase());
 	// 三档变体：page=钻取子页（全量）/ rail=右栏（含持仓卡与操作行）/ preview=悬停预览（最轻）

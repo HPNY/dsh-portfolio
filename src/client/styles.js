@@ -23,7 +23,7 @@ const CSS = `
 /* 详情内容容器（右栏紧凑版 / 钻取子页完整版共用）：自身是 flex 列，
    内容超长由 .lkb_body / .lkb-fundBody 的 overflow 滚动（min-height:0 是关键）。 */
 .lkb-detail{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.lkb-detailActions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 2px}
+.lkb-detailActions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0 0}
 .lkb-posCard{margin-top:12px;background:var(--dsw-alias-bg-base,#fff);border:1px solid var(--dsw-alias-border-l1,#e8e9ed);border-radius:12px;padding:10px 14px}
 .lkb-posGrid{display:flex;flex-direction:column;gap:6px}
 .lkb-posItem{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--dsw-alias-label-secondary,#5f6672)}
@@ -373,20 +373,33 @@ body[data-ds-dark-theme] .lkb-progressBar{background:#6378dc}
 body[data-ds-dark-theme] .lkb-kTip{background:#3a3a3c;border-color:#ffffff1f;box-shadow:0 8px 28px #00000066}
 body[data-ds-dark-theme] .lkb-kTip b,body[data-ds-dark-theme] .lkb-kTip .tipDate{color:#f1f1f2}
 .lkb-kwrap{position:relative}
-/* ---- K 线工具条：左侧均线图例，右侧缩放/平移/复位/空心切换 ---- */
-.lkb-kbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:4px}
-.lkb-klegend{display:flex;align-items:center;gap:10px;font-size:10.5px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#a2a7b3);min-width:0;overflow:hidden;white-space:nowrap}
-.lkb-klegCap{color:var(--dsw-alias-label-tertiary,#a2a7b3)}
-.lkb-kleg.ma5{color:#e8590c}
-.lkb-kleg.ma10{color:#4263eb}
-.lkb-kleg.ma20{color:#9c36b5}
-.lkb-ktools{display:flex;align-items:center;gap:4px;flex:0 0 auto}
-.lkb-kbtn{font-size:11px;line-height:1;cursor:pointer;padding:3px 7px;border-radius:6px;border:1px solid var(--dsw-alias-border-l1,#e8e9ed);background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-secondary,#8a8f9c);white-space:nowrap}
-.lkb-kbtn:hover:not(:disabled){color:#4353a3;border-color:#b9c4f2}
-.lkb-kbtn:disabled{opacity:.38;cursor:default}
-.lkb-kbtn[data-active="true"]{background:#eef2ff;color:#4353a3;border-color:#c7d0f5;font-weight:600}
-body[data-ds-dark-theme] .lkb-kbtn{background:transparent;border-color:#ffffff1f;color:#a2a7b3}
-body[data-ds-dark-theme] .lkb-kbtn[data-active="true"]{background:#6378dc38;color:#a5b4fc;border-color:#6378dc66}
+/* ---- K 线工具条：左侧均线图例，右侧缩放/平移/复位/空心切换 ----
+   语言统一：图例是 .lkb-chip 同族的浅底药丸（色只落在名字上），工具条是
+   .lkb_tabTrack 那套「一条浅底轨 + 无边框文字按钮 + 激活白底浮起」的分段控件。
+   原来那排白底描边小方块像临时贴上去的，和页签/周期档完全不是一个体系。 */
+.lkb-kbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.lkb-klegend{display:flex;align-items:center;gap:5px;font-size:10.5px;font-variant-numeric:tabular-nums;min-width:0;overflow:hidden;white-space:nowrap}
+.lkb-klegCap{flex:none;font-size:10.5px;color:var(--dsw-alias-label-tertiary,#a2a7b3);letter-spacing:.06em;font-weight:600;margin-right:2px}
+.lkb-kleg{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:99px;background:#f2f3f5;font-size:10.5px;line-height:1.5;color:var(--dsw-alias-label-secondary,#5f6672)}
+.lkb-kleg b{font-weight:600;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary,#1c1e26)}
+.lkb-klegName{font-weight:600}
+.lkb-kleg.ma5 .lkb-klegName{color:#e8590c}
+.lkb-kleg.ma10 .lkb-klegName{color:#4263eb}
+.lkb-kleg.ma20 .lkb-klegName{color:#9c36b5}
+.lkb-ktools{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;padding:3px;border-radius:13px;background:#f2f3f5;border:1px solid #0000000a}
+.lkb-kseg{display:inline-flex;align-items:center;gap:2px}
+.lkb-ksep{width:1px;height:14px;background:#0000001f;flex:none}
+.lkb-kbtn{font-size:11px;line-height:1;font-family:inherit;cursor:pointer;padding:4px 8px;border-radius:9px;border:none;background:0 0;color:var(--dsw-alias-label-secondary,#7c8290);white-space:nowrap;transition:background .16s ease,color .16s ease,box-shadow .16s ease}
+.lkb-kbtn:hover:not(:disabled){background:#ffffffb3;color:#3b5bdb}
+.lkb-kbtn:disabled{opacity:.34;cursor:default}
+.lkb-kbtn[data-active="true"]{background:#fff;color:#3b5bdb;font-weight:600;box-shadow:0 1px 2px #10182814,0 0 0 1px #3b5bdb1f}
+body[data-ds-dark-theme] .lkb-klegend .lkb-kleg{background:#ffffff12}
+body[data-ds-dark-theme] .lkb-kleg b{color:#f1f1f2}
+body[data-ds-dark-theme] .lkb-ktools{background:#1b1b1d;border-color:#ffffff14;box-shadow:inset 0 1px 2px #00000080}
+body[data-ds-dark-theme] .lkb-ksep{background:#ffffff1f}
+body[data-ds-dark-theme] .lkb-kbtn{color:#9a9aa2}
+body[data-ds-dark-theme] .lkb-kbtn:hover:not(:disabled){background:#ffffff14;color:#dbe4ff}
+body[data-ds-dark-theme] .lkb-kbtn[data-active="true"]{background:#48484c;color:#dbe4ff;box-shadow:0 1px 3px #00000059,0 0 0 1px #a5b4fc2e}
 .lkb-kaxis{position:relative;height:16px;margin-top:3px;font-size:10.5px;color:var(--dsw-alias-label-tertiary,#a2a7b3);font-variant-numeric:tabular-nums}
 .lkb-kaxis span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
 /* ---- 当日分时图(价格线+均价线+成交量,左右纵轴标签) ---- */
