@@ -144,6 +144,9 @@ function KlineChart({ klines, period }) {
 	const [span, setSpan] = useState(() => klineDefaultSpan(period));
 	const [end, setEnd] = useState(null);
 	const [hollow, setHollow] = useState(false);
+	// 每条均线是否显示：默认全开，点图例药丸可单独关掉（与雪球/同花顺一致）。
+	// 这个 hook 必须与其它 useState 一起放在 early return 之前，否则首屏无 K 线时会少调一个 hook。
+	const [maOn, setMaOn] = useState(() => MA_DEFS.map(() => true));
 	const W = 900;
 	const PRICE_H = 188;
 	const GAP = 10;
@@ -197,7 +200,10 @@ function KlineChart({ klines, period }) {
 	// 纵轴只看窗口内的 K 线与均线：平移/缩放后价格带跟着变，细节才看得清。
 	let min = Math.min(...view.map((k) => k.low));
 	let max = Math.max(...view.map((k) => k.high));
-	for (const series of mas) {
+	for (let mi = 0; mi < mas.length; mi++) {
+		// 被关掉的均线不再参与纵轴取值，否则价格带会被一条看不见的线撑开。
+		if (!maOn[mi]) continue;
+		const series = mas[mi];
 		for (let i = win.start; i <= win.end; i++) {
 			const v = series[i];
 			if (v === null || v === void 0) continue;
@@ -291,11 +297,28 @@ function KlineChart({ klines, period }) {
 		}, glyph);
 	// 图例做成小药丸（与市场页 .lkb-chip 一族同语言），颜色只落在药丸上，
 	// 不再是一排裸色小字——裸字在白色卡片里太散，和旁边的控件也连不成组。
+	// 图例既是读数也是开关：默认五条全选中，点一下关掉那条均线（图上的线、纵轴取值、
+	// 提示卡里的行一起消失），再点一下回来。选中的药丸保留均线本色，关掉的整颗转灰。
+	const toggleMa = (mi) =>
+		setMaOn((cur) => {
+			const next = cur.slice();
+			next[mi] = !next[mi];
+			return next;
+		});
 	const legend = MA_DEFS.map((d, mi) => {
 		const v = mas[mi][hIdx];
+		const on = maOn[mi];
 		return h(
-			"span",
-			{ key: "lg" + d.n, className: "lkb-kleg ma" + d.n },
+			"button",
+			{
+				key: "lg" + d.n,
+				type: "button",
+				className: "lkb-kleg ma" + d.n,
+				"data-on": on ? "true" : "false",
+				"aria-pressed": on ? "true" : "false",
+				title: on ? "点击隐藏 MA" + d.n : "点击显示 MA" + d.n,
+				onClick: () => toggleMa(mi)
+			},
 			h("span", { className: "lkb-klegName" }, "MA" + d.n),
 			h("b", null, v === null || v === void 0 ? "—" : fmt(v))
 		);
@@ -395,6 +418,8 @@ function KlineChart({ klines, period }) {
 					);
 				}),
 				mas.map((series, mi) => {
+					// 被关掉的均线不画（图例药丸上点了取消选中）。
+					if (!maOn[mi]) return null;
 					const pts = [];
 					for (let i = 0; i < count; i++) {
 						const v = series[win.start + i];
@@ -458,10 +483,10 @@ function KlineChart({ klines, period }) {
 				h("b", { className: trend(hPct) }, fmt(hb.close), " ", fmtPct(hPct)),
 				h("span", null, "量"),
 				h("b", null, fmtVol(hb.volume)),
-				mas.flatMap((series, mi) => [
+				mas.flatMap((series, mi) => maOn[mi] ? [
 					h("span", { className: "ma" + MA_DEFS[mi].n, key: "m" + MA_DEFS[mi].n }, `MA${MA_DEFS[mi].n}`),
 					h("b", { key: "v" + MA_DEFS[mi].n, className: "ma" + MA_DEFS[mi].n }, series[hIdx] === null || series[hIdx] === void 0 ? "—" : fmt(series[hIdx]))
-				]),
+				] : []),
 				h("span", { className: "srRes" }, "压力位"),
 				h("b", { className: "srRes" }, fmt(sr.res)),
 				h("span", { className: "srSup" }, "支撑位"),

@@ -3,6 +3,26 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.27.3] - 2026-12-02
+
+均线图例从「只读读数」变成「读数 + 开关」，并修掉 MA30/MA60 图例在插件重载后仍然显示为灰色的样式缓存问题。用户的原话是「现在的30日和60日K线的图标上没有对应实际均线的颜色都是显示灰色，而且需要加上功能，均线按钮默认选中，当点击均线按钮取消选中时，K线图上对应均线取消显示，选中时显示对应K线」。
+
+MA30/MA60 变灰不是漏写颜色：`.lkb-kleg.ma30/.ma60` 规则在 0.27.2 的源码与产物里都在，只是 `injectStyle()` 发现 `<style id="dsh-leekbox-style">` 已存在就直接 return。插件更新走的是宿主重载（关掉再打开），页面本身不刷新，旧的 `<style>` 一直留在 head 里，新规则永远进不来——只有整页刷新才看得到新配色。
+
+### Changed
+
+- **均线图例可点开关**：五颗药丸从 `<span>` 改成 `<button>`，默认全部选中；点一下关掉那条均线，再点恢复。关掉的均线在图上不画线、不参与纵轴取值（避免一条隐藏的线把坐标撑开）、十字光标提示卡里也不再列那一行，药丸自身整颗转灰（`opacity:.55`，名字与数值都换 tertiary 灰），一眼能看出哪条被关掉了。
+- **药丸去掉按钮默认样式**：`border:none;font-family:inherit;cursor:pointer`，补 `:hover` 浅灰底与 `:focus-visible` 焦点环，键盘也能切。
+
+### Fixed
+
+- **MA30/MA60 图例显示灰色**：`injectStyle()` 命中已有 `<style>` 时改为 `existing.textContent = CSS` 覆盖，不再直接 return，插件重载后新规则立即生效，不必刷新页面。
+
+### Tests
+
+- `kline-window-test.mjs` 新增第 ⑥ 节「均线图例开关」9 条断言（默认全选、`toggleMa` 逐条取反、药丸的 `data-on`/`aria-pressed`、图上不画、纵轴跳过、提示卡过滤、未选中转灰样式）与第 ⑦ 节「样式热重载」3 条断言（先查已有 style、覆盖 `textContent`、不再「已存在就 return」），并校验 `maOn` 的 `useState` 位于 K 线组件的 early return 之前（hook 数量必须稳定，否则 React #310）。
+- `npm test` 29 个套件全部通过（120.3s）；`npm run check` 全绿；`npm run build` → `lib/client.js` 308.8kb。
+- Edge 实测 sz000800 日K：五颗药丸均渲染为 `<button>` 且默认 `data-on="true"`，名字色为 `rgb(232,89,12)` / `rgb(66,99,235)` / `rgb(156,54,181)` / `rgb(47,158,68)` / `rgb(12,133,153)`（MA30/MA60 已恢复本色）；点 MA30 后 5 条均线折线变 4 条、MA30 药丸转 `rgb(129,133,140)` + `opacity 0.55`；再点 MA60 后只剩 3 条折线；提示卡从 5 行均线缩到 3 行；点回 MA30 折线恢复为 4 条；console 无报错。
 ## [0.27.2] - 2026-12-02
 
 K 线平移与均线的交互细化。用户的原话是「建议左移右移改为1个1个K线移动，支持长按横移，以及均线添加30日和60日均线，将空心实心按钮可以和雪球一样，使用K线icon进行替换」。

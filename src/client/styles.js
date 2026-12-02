@@ -384,7 +384,10 @@ body[data-ds-dark-theme] .lkb-kTip b,body[data-ds-dark-theme] .lkb-kTip .tipDate
 .lkb-kbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
 .lkb-klegend{display:flex;align-items:center;gap:5px;font-size:10.5px;font-variant-numeric:tabular-nums;min-width:0;overflow:hidden;white-space:nowrap}
 .lkb-klegCap{flex:none;font-size:10.5px;color:var(--dsw-alias-label-tertiary,#a2a7b3);letter-spacing:.06em;font-weight:600;margin-right:2px}
-.lkb-kleg{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:99px;background:#f2f3f5;font-size:10.5px;line-height:1.5;color:var(--dsw-alias-label-secondary,#5f6672)}
+/* 均线药丸既是读数也是开关：<button> 渲染，去掉默认边框与字体，默认全部选中。 */
+.lkb-kleg{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:99px;background:#f2f3f5;border:none;font-family:inherit;font-size:10.5px;line-height:1.5;color:var(--dsw-alias-label-secondary,#5f6672);cursor:pointer;transition:background .14s ease,opacity .14s ease}
+.lkb-kleg:hover{background:#e8eaee}
+.lkb-kleg:focus-visible{outline:2px solid #3b5bdb66;outline-offset:1px}
 .lkb-kleg b{font-weight:600;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary,#1c1e26)}
 .lkb-klegName{font-weight:600}
 .lkb-kleg.ma5 .lkb-klegName{color:#e8590c}
@@ -392,6 +395,10 @@ body[data-ds-dark-theme] .lkb-kTip b,body[data-ds-dark-theme] .lkb-kTip .tipDate
 .lkb-kleg.ma20 .lkb-klegName{color:#9c36b5}
 .lkb-kleg.ma30 .lkb-klegName{color:#2f9e44}
 .lkb-kleg.ma60 .lkb-klegName{color:#0c8599}
+/* 取消选中的均线整颗转灰（名字与数值都不再占用颜色），一眼能看出哪条被关掉了。 */
+.lkb-kleg[data-on="false"]{opacity:.55}
+.lkb-kleg[data-on="false"] .lkb-klegName{color:var(--dsw-alias-label-tertiary,#a2a7b3)}
+.lkb-kleg[data-on="false"] b{color:var(--dsw-alias-label-tertiary,#a2a7b3)}
 .lkb-ktools{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;padding:3px;border-radius:13px;background:#f2f3f5;border:1px solid #0000000a}
 .lkb-kseg{display:inline-flex;align-items:center;gap:2px}
 .lkb-ksep{width:1px;height:14px;background:#0000001f;flex:none}
@@ -651,7 +658,14 @@ body[data-ds-dark-theme] .lkb_fundCostTag{color:#a5b4fc}
 `;
 (function injectStyle() {
 	if (typeof document === "undefined") return;
-	if (document.getElementById("dsh-leekbox-style") !== null) return;
+	// 插件热重载时旧的 <style> 还留在 head 里：早先这里「已存在就直接 return」，
+	// 于是新版本加的规则永远进不来（v0.27.2 的 MA30/MA60 图例色就这么丢的——
+	// 只有整页刷新才看得到）。改成已存在就覆盖 textContent，重载即生效。
+	const existing = document.getElementById("dsh-leekbox-style");
+	if (existing !== null) {
+		existing.textContent = CSS;
+		return;
+	}
 	const style = document.createElement("style");
 	style.id = "dsh-leekbox-style";
 	style.textContent = CSS;

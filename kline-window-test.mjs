@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 
 const bundle = readFileSync("lib/client.js", "utf8");
 const detailSrc = readFileSync("src/client/detail.js", "utf8");
+const stylesSrc = readFileSync("src/client/styles.js", "utf8");
 
 const helpers = new Function(
 	`const KLINE_ZOOMS = [20, 30, 60, 120, 250, 500];\n${bundle.slice(bundle.indexOf("function klineDefaultSpan("), bundle.indexOf("function KlineChart("))}\nreturn { klineDefaultSpan, klineWindow, klineZoomSpan, klinePanStep, KLINE_ZOOMS };`
@@ -95,6 +96,41 @@ console.log("== ⑤ 渲染接线 ==");
 	assert.match(detailSrc, /setEnd\(next >= n - 1 \? null : next\)/, "平移回最新端要恢复跟随");
 	assert.match(detailSrc, /const kCount = \/\^m\\d\+\$\/\.test\(period\) \? 320 : 300/, "多拉一些历史供平移");
 	assert.match(detailSrc, /h\(KlineChart, \{ klines, period, key: period \}\)/, "换周期重挂以复位窗口");
+}
+
+console.log("== ⑥ 均线图例开关 ==");
+{
+	// 用户 m02195：「均线按钮默认选中，当点击均线按钮取消选中时，K线图上对应均线取消显示」。
+	// ① 默认全选；② 图例是 <button> 且带 data-on/aria-pressed；③ 关掉后不画线、不参与纵轴、提示卡不列。
+	assert.match(detailSrc, /const \[maOn, setMaOn\] = useState\(\(\) => MA_DEFS\.map\(\(\) => true\)\)/, "默认五条全选中");
+	assert.match(detailSrc, /const toggleMa = \(mi\) =>/, "图例可切换");
+	assert.match(detailSrc, /next\[mi\] = !next\[mi\];/, "切换是逐条取反");
+	// hook 必须在 early return 之前：否则首屏无 K 线会少调一个 hook（React #310）。
+	const earlyReturnAt = detailSrc.indexOf('if (!Array.isArray(klines) || klines.length < 2) return h("div", { className: "lkb-empty" }');
+	const maOnAt = detailSrc.indexOf("const [maOn, setMaOn] = useState");
+	assert.ok(earlyReturnAt > 0 && maOnAt > 0 && maOnAt < earlyReturnAt, "maOn 必须早于 early return");
+	// 图例渲染成按钮
+	assert.match(detailSrc, /"data-on": on \? "true" : "false"/, "药丸暴露选中状态");
+	assert.match(detailSrc, /"aria-pressed": on \? "true" : "false"/, "药丸是可切换按钮");
+	assert.match(detailSrc, /onClick: \(\) => toggleMa\(mi\)/, "点药丸切换该条");
+	// 图上不画被关掉的线
+	assert.match(detailSrc, /if \(!maOn\[mi\]\) return null;/, "关掉的均线不画");
+	// 纵轴不取被关掉的均线
+	assert.match(detailSrc, /if \(!maOn\[mi\]\) continue;/, "关掉的均线不参与纵轴");
+	// 提示卡不列被关掉的均线
+	assert.match(detailSrc, /mas\.flatMap\(\(series, mi\) => maOn\[mi\] \? \[/, "提示卡只列选中的均线");
+	// 样式：选中态与未选中态都要有
+	assert.match(stylesSrc, /\.lkb-kleg\[data-on="false"\]\{opacity:\.55\}/, "未选中整颗转灰");
+	assert.match(stylesSrc, /\.lkb-kleg\{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:99px;background:#f2f3f5;border:none;/, "药丸去掉了按钮默认边框");
+}
+
+console.log("== ⑦ 样式热重载 ==");
+{
+	// 用户 m02195 报的 MA30/MA60 变灰，根因是 injectStyle() 命中旧 <style> 就直接 return，
+	// 重载后新规则永远进不来。必须改成覆盖 textContent。
+	assert.match(stylesSrc, /const existing = document\.getElementById\("dsh-leekbox-style"\);/, "先查已有 style");
+	assert.match(stylesSrc, /existing\.textContent = CSS;/, "命中时覆盖规则而不是跳过");
+	assert.ok(!/if \(document\.getElementById\("dsh-leekbox-style"\) !== null\) return;/.test(stylesSrc), "不再「已存在就 return」");
 }
 
 console.log("✓ K 线窗口测试全部通过");
