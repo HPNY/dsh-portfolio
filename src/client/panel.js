@@ -18,7 +18,7 @@ import { OtcFundTab } from "./otc-fund-tab.js";
 import { SettingsDialog } from "./settings.js";
 import { StockDetailContent } from "./detail.js";
 import { FundDetailContent } from "./fund-detail.js";
-import { PreviewHost, hidePreview } from "./hover-preview.js";
+import { PreviewHost, hidePreview, pointerPosition } from "./hover-preview.js";
 import { DISPLAY_NAME } from "../../lib/identity.js";
 import { BRAND_ICON_SVG } from "./icon.js";
 
@@ -153,15 +153,17 @@ export function PortfolioPage() {
 	const [fundBump, setFundBump] = useState(0);
 	const bumpFund = () => setFundBump((v) => v + 1);
 	// 浮窗：把详情页里的标的钉成浮窗（同码已开则提到最前，不重复开）。
-	// 位置按已开数量错开，避免完全重叠；z 递增保证后开的在上。
-	const pinFloat = useCallback((sel) => {
+	// 位置贴在**点击处**（指针旁），不用再横穿半屏去滚浮窗内容；拿不到指针坐标
+	// （键盘触发）时按已开数量错开。z 递增保证后开的在上。
+	const pinFloat = useCallback((sel, ev) => {
 		if (sel === null || sel === void 0) return;
+		const at = ev !== null && ev !== void 0 && typeof ev.clientX === "number" ? { x: ev.clientX, y: ev.clientY } : null;
 		setFloats((prev) => {
 			const exist = prev.find((f) => f.code === sel.code);
 			const z = (prev.reduce((m, f) => Math.max(m, f.z), 100) ?? 100) + 1;
-			if (exist) return prev.map((f) => (f.code === sel.code ? { ...f, z } : f));
+			if (exist) return prev.map((f) => (f.code === sel.code ? { ...f, z, at: at ?? f.at } : f));
 			const k = prev.length;
-			return [...prev, { ...sel, id: `${sel.code}-${z}`, x: 24 + k * 28, y: 96 + k * 24, z }];
+			return [...prev, { ...sel, id: `${sel.code}-${z}`, x: 24 + k * 28, y: 96 + k * 24, at, z }];
 		});
 	}, []);
 	const closeFloat = (code) => setFloats((prev) => prev.filter((f) => f.code !== code));
@@ -380,7 +382,8 @@ function SubDetail({ sel, onBack, onPin, pinned, onWatched, onFundChanged }) {
 					"aria-pressed": pinned ? "true" : "false",
 					// 必须把当前标的显式传回去：pinFloat 不再从闭包读 selected，
 					// 直接写 onClick: onPin 会把 click 事件当成标的塞进浮窗。
-					onClick: () => onPin(sel),
+					// 把点击事件一起传出去：浮窗要开在指针旁，而不是固定左上角。
+					onClick: (e) => onPin(sel, e),
 				},
 				"⧉"
 			)
@@ -406,8 +409,24 @@ function FloatLayer({ floats, onClose, onFocus }) {
 }
 
 function FloatCard({ item, onClose, onFocus }) {
-	const [pos, setPos] = useState({ x: item.x, y: item.y });
+	// 初始位置：钉的时候有指针坐标就贴指针（用实际尺寸算，避免按估算值摆歪），
+	// 没有（键盘触发）才用错开后的默认坐标。算出之前先隐藏，防止闪一下再跳。
+	const [pos, setPos] = useState(item.at ? null : { x: item.x, y: item.y });
+	const boxRef = useRef(null);
 	const dragRef = useRef(null);
+	useEffect(() => {
+		if (pos !== null) return;
+		const el = boxRef.current;
+		if (el === null || !item.at) {
+			setPos({ x: item.x, y: item.y });
+			return;
+		}
+		const r = el.getBoundingClientRect();
+		const p = pointerPosition(item.at, { width: r.width, height: r.height }, { width: window.innerWidth, height: window.innerHeight });
+		setPos({ x: p.left, y: p.top });
+		// 只在挂载时算一次：之后用户拖动的位置不该被重算覆盖。
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 	const onPointerDown = (e) => {
 		onFocus();
 		if (e.button !== 0) return;
@@ -434,7 +453,8 @@ function FloatCard({ item, onClose, onFocus }) {
 		"div",
 		{
 			className: "lkb-floatWin",
-			style: { left: pos.x, top: pos.y, zIndex: item.z },
+			ref: boxRef,
+			style: pos === null ? { left: item.x, top: item.y, zIndex: item.z, visibility: "hidden" } : { left: pos.x, top: pos.y, zIndex: item.z },
 			onPointerDown: onPointerDown,
 			onPointerMove: onPointerMove,
 			onPointerUp: onPointerUp,

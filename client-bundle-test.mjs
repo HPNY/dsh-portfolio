@@ -183,6 +183,21 @@ check(
 	"预览定位纯函数：优先右侧、放不下翻左、夹回视口",
 	src.includes("function previewPosition(") && /rect\.right \+ gap/.test(src) && /rect\.left - gap - size\.width/.test(src)
 );
+// 卡片要贴在**指针**旁边，而不是贴行右缘：行几乎横跨整个面板，贴行右缘时
+// 指针得横穿半屏才能滚到卡片内容（用户原话「不需要每次都把鼠标移动到最右侧
+// 才能滚动浮窗里面的内容」）。
+check(
+	"预览与钉住浮窗都按指针定位（pointerPosition 纯函数 + 两处接线）",
+	src.includes("function pointerPosition(") &&
+		/left = at\.x \+ gap/.test(src) &&
+		/previewPosition\(state\.anchor\.getBoundingClientRect\(\), box, viewport\)/.test(src) &&
+		src.includes("pointerPosition(state.at, box, viewport)") &&
+		src.includes("pointerPosition(item.at, { width: r.width, height: r.height }")
+);
+check(
+	"指针追踪不在模块加载时碰 window（Node 里 eval 产物会炸）",
+	!/^window\.addEventListener\("pointermove"/m.test(src) && src.includes("function trackPointer(")
+);
 check(
 	"预览用最轻的内容档（variant preview：无操作行/持仓卡，周期只留分时+日K）",
 	/var PERIODS_PREVIEW = \["today", "day"\];/.test(src) && /variant: "preview"/.test(src)
@@ -287,9 +302,10 @@ check(
 );
 // 钉按钮必须把当前标的显式回传：pinFloat 已不读闭包 selected，写成
 // onClick: onPin 会把 click 事件当标的塞进浮窗（浮窗 code 变成 undefined）。
+// 第二个参数是点击事件——浮窗要开在指针旁，需要 clientX/clientY。
 check(
-	"钉浮窗按钮把当前标的回传（onPin(sel)，不是裸 onPin）",
-	src.includes("onClick: () => onPin(sel)") && !/onClick: onPin[,\n]/.test(src)
+	"钉浮窗按钮把当前标的与点击位置回传（onPin(sel, e)，不是裸 onPin）",
+	/onClick: \(e\) => onPin\(sel, e\)/.test(src) && !/onClick: onPin[,\n]/.test(src)
 );
 // 点行进详情后列表行被卸载，mouseleave 不一定补发：必须主动收掉悬停预览，
 // 否则预览卡会盖在详情页面包屑上（看起来像"点了没反应"）。

@@ -7,7 +7,9 @@
 //   2. **移开即消失**，但给一个很短的宽限（约 160ms）：鼠标从行移到浮窗上时不至于
 //      立刻消失（浮窗本身可交互，比如点「打开详情」）；
 //   3. **单例**：同一时刻只有一个预览浮窗，切行即换内容而不是叠一堆；
-//   4. **定位**：贴在触发行的右侧/左侧（空间不够时自动翻边），并夹回视口；
+//   4. **定位**：贴在**鼠标指针旁边**（不是贴行的右缘）——行往往横跨整个面板，
+//      卡片贴在行右缘时，指针要横穿半屏才能滚到卡片内容；键盘聚焦时没有指针，
+//      退回贴触发行的右侧/左侧。两种都以视口夹取收尾；
 //   5. 预览内容是**轻量快照**（报价 + 分时小图），不拉资金流/F10——那些留给右栏与
 //      完整子页，悬停预览不该替用户发起重请求。
 //
@@ -26,6 +28,22 @@ let previewState = null;
 const previewListeners = new Set();
 let showTimer = null;
 let hideTimer = null;
+/** 最近一次指针位置（视口坐标）。卡片要贴在指针旁，而 mouseenter 事件本身
+ *  就带坐标——但延迟 380ms 后才渲染时那个事件早过去了，所以持续记录。
+ *  监听器**懒挂**（首次计划显示时才挂），不在模块加载时碰 window：bundle 测试
+ *  在 Node 里 eval 产物，那里的 window 是精简桩，没有 addEventListener。 */
+let lastPointer = null;
+let tracking = false;
+function trackPointer() {
+	if (tracking) return;
+	if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+	tracking = true;
+	const track = (e) => {
+		if (typeof e.clientX === "number" && typeof e.clientY === "number") lastPointer = { x: e.clientX, y: e.clientY };
+	};
+	window.addEventListener("pointermove", track, { passive: true });
+	window.addEventListener("mousemove", track, { passive: true });
+}
 
 function emit(next) {
 	previewState = next;
@@ -36,11 +54,17 @@ function emit(next) {
 export function showPreviewSoon(payload, delay = SHOW_DELAY) {
 	clearTimeout(hideTimer);
 	hideTimer = null;
+	// 指针坐标：显式传 at 的优先（鼠标事件自带坐标），键盘聚焦显式传 null →
+	// 退回贴行定位。真正渲染时（380ms 后）如果还有更新的指针位置就用那个——
+	// 用户这期间可能沿着行横向移动了，卡片该出现在手边而不是"当初入行处"。
+	trackPointer();
+	const at = "at" in payload ? payload.at : lastPointer;
 	if (previewState !== null && previewState.code === payload.code) return;
 	clearTimeout(showTimer);
 	showTimer = setTimeout(() => {
 		showTimer = null;
-		emit({ ...payload, anchor: payload.anchor ?? null });
+		const now = at === null ? null : lastPointer ?? at;
+		emit({ ...payload, anchor: payload.anchor ?? null, at: now });
 	}, delay);
 }
 
@@ -85,12 +109,13 @@ export function previewHandlers(payload, getAnchor) {
 	return {
 		onMouseEnter: (e) => {
 			const anchor = getAnchor !== undefined ? getAnchor(e) : e.currentTarget;
-			showPreviewSoon({ ...payload, anchor });
+			showPreviewSoon({ ...payload, anchor, at: { x: e.clientX, y: e.clientY } });
 		},
 		onMouseLeave: () => hidePreview(false),
 		onFocus: (e) => {
+			// 键盘聚焦没有指针：显式 null，宿主退回"贴行"定位。
 			const anchor = getAnchor !== undefined ? getAnchor(e) : e.currentTarget;
-			showPreviewSoon({ ...payload, anchor });
+			showPreviewSoon({ ...payload, anchor, at: null });
 		},
 		onBlur: () => hidePreview(true),
 	};
@@ -111,7 +136,7 @@ export function rowHover(row) {
 			? { kind: "fund", code: row.code, name: row.name, fund: row.fund ?? row }
 			: { kind: "stock", code: row.code, name: row.name, isIndex: row.isIndex === true };
 	return {
-		onMouseEnter: (e) => showPreviewSoon({ ...payload, anchor: e.currentTarget }),
+		onMouseEnter: (e) => showPreviewSoon({ ...payload, anchor: e.currentTarget, at: { x: e.clientX, y: e.clientY } }),
 		onMouseLeave: () => hidePreview(false),
 	};
 }
@@ -133,6 +158,26 @@ export function previewPosition(rect, size, viewport) {
 	return { left, top };
 }
 
+/** 计算"贴在指针旁"的位置：优先右下，右侧放不下翻左，下方放不下翻上，最后夹回视口。
+ *  纯函数，便于对照测试（不碰 DOM）。
+ *
+ *  为什么不是贴行：列表行几乎横跨整个面板，卡片贴行右缘时指针要横穿半屏才能
+ *  滚到卡片里；贴指针则卡片就在手边。键盘聚焦没有指针，调用方传 anchor 走
+ *  previewPosition。 */
+export function pointerPosition(at, size, viewport) {
+	const gap = 14;
+	const margin = 8;
+	let left = at.x + gap;
+	if (left + size.width > viewport.width - margin) left = at.x - gap - size.width;
+	if (left < margin) left = margin;
+	if (left + size.width > viewport.width - margin) left = Math.max(margin, viewport.width - margin - size.width);
+	let top = at.y + gap;
+	if (top + size.height > viewport.height - margin) top = at.y - gap - size.height;
+	if (top < margin) top = margin;
+	if (top + size.height > viewport.height - margin) top = Math.max(margin, viewport.height - margin - size.height);
+	return { left, top };
+}
+
 /** 预览浮窗宿主：挂在页面里，订阅预览状态。 */
 export function PreviewHost() {
 	const [state, setState] = useState(previewState);
@@ -140,16 +185,24 @@ export function PreviewHost() {
 	const [pos, setPos] = useState(null);
 	useEffect(() => onPreview((next) => setState(next)), []);
 	// 定位：等浮窗渲染出来拿到实际尺寸后再算，避免按估算值摆歪。
+	// 有指针坐标就贴指针（卡片出现在手边，不用横穿半屏去滚内容），
+	// 没有（键盘聚焦）才退回贴触发行。
 	useEffect(() => {
-		if (state === null || state.anchor === null) {
+		if (state === null) {
+			setPos(null);
+			return;
+		}
+		if (state.at === null && state.anchor === null) {
 			setPos(null);
 			return;
 		}
 		const el = boxRef.current;
 		if (el === null) return;
-		const rect = state.anchor.getBoundingClientRect();
 		const size = el.getBoundingClientRect();
-		setPos(previewPosition(rect, { width: size.width, height: size.height }, { width: window.innerWidth, height: window.innerHeight }));
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		const box = { width: size.width, height: size.height };
+		if (state.at !== null && state.at !== void 0) setPos(pointerPosition(state.at, box, viewport));
+		else setPos(previewPosition(state.anchor.getBoundingClientRect(), box, viewport));
 	}, [state]);
 	if (state === null) return null;
 	const sel = state;

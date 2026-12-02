@@ -24,6 +24,7 @@ const clientSrc = {
 	star: readFileSync("src/client/star.js", "utf8"),
 	watchlist: readFileSync("src/client/watchlist-tab.js", "utf8"),
 	market: readFileSync("src/client/market-tab.js", "utf8"),
+	hover: readFileSync("src/client/hover-preview.js", "utf8"),
 };
 
 // ── 从产物里抽出纯函数（产物无法直接 import，内层模块作用域不导出） ──
@@ -269,6 +270,47 @@ console.log("== ①b 龙虎榜日期选择器接到服务端 ==");
 	const todaySrc = bundle.slice(bundle.indexOf("function todayDateStr("), bundle.indexOf("function todayDateStr(") + 300);
 	assert.doesNotMatch(todaySrc, /toISOString|getUTC/, "todayDateStr 不得用 UTC 口径（toISOString / getUTC*）");
 	assert.match(todaySrc, /getFullYear\(\)/, "todayDateStr 必须用本地年份");
+}
+
+console.log("== ⑧ 浮窗贴在指针旁（不是贴行右缘） ==");
+{
+	// 用户原话：「浮窗显示的时候，最好直接显示在鼠标指针边上，这样不需要每次都把
+	// 鼠标移动到最右侧才能滚动浮窗里面的内容」。行几乎横跨整个面板，卡片贴行右缘
+	// 时指针要横穿半屏；贴指针则卡片就在手边。
+	const pointerPosition = extractFunction(bundle, "pointerPosition");
+	const vp = { width: 1200, height: 800 };
+	const size = { width: 300, height: 400 };
+
+	// ① 右侧有空间：贴指针右下（留 gap）
+	let p1 = pointerPosition({ x: 200, y: 100 }, size, vp);
+	assert.equal(p1.left, 214, "右边放得下 → 卡片在指针右侧 14px");
+	assert.equal(p1.top, 114, "下方放得下 → 卡片在指针下方 14px");
+
+	// ② 右侧放不下：翻到指针左侧（而不是硬挤在右边）
+	let p2 = pointerPosition({ x: 1100, y: 100 }, size, vp);
+	assert.ok(p2.left + size.width <= vp.width - 8, `翻左后不得出右边界（实测 right=${p2.left + size.width}）`);
+	assert.ok(p2.left < 1100, "翻左后卡片整体在指针左边");
+
+	// ③ 下方放不下：翻到指针上方
+	let p3 = pointerPosition({ x: 200, y: 700 }, size, vp);
+	assert.ok(p3.top + size.height <= vp.height - 8, `翻上后不得出下边界（实测 bottom=${p3.top + size.height}）`);
+	assert.ok(p3.top < 700, "翻上后卡片整体在指针上方");
+
+	// ④ 四角都不出界（贴边指针）
+	for (const at of [{ x: 0, y: 0 }, { x: 1200, y: 800 }, { x: 1200, y: 0 }, { x: 0, y: 800 }]) {
+		const q = pointerPosition(at, size, vp);
+		assert.ok(q.left >= 8 && q.left + size.width <= vp.width - 8, `贴边指针 x 不得出界（at=${at.x},${at.y} left=${q.left}）`);
+		assert.ok(q.top >= 8 && q.top + size.height <= vp.height - 8, `贴边指针 y 不得出界（at=${at.x},${at.y} top=${q.top}）`);
+	}
+
+	// ⑤ 接线：预览宿主与钉住浮窗都要用指针坐标，键盘聚焦（at=null）退回贴行
+	assert.match(clientSrc.panel, /pointerPosition\(item\.at, \{ width: r\.width, height: r\.height \}/, "钉住浮窗按指针定位");
+	assert.match(bundle, /pointerPosition\(state\.at, box, viewport\)/, "预览卡按指针定位");
+	assert.match(clientSrc.panel, /onClick: \(e\) => onPin\(sel, e\)/, "钉按钮要把点击坐标传出去");
+	// previewHandlers 是导出但当前未被各列表使用的备用接线（列表都走 rowHover），
+	// 打包会被 tree-shake 掉，所以这条断言读源码而不是产物。
+	assert.match(clientSrc.hover, /onFocus: \(e\) => \{[\s\S]{0,260}at: null/, "键盘聚焦没有指针 → 显式 null 退回贴行");
+	assert.match(clientSrc.hover, /rowHover[\s\S]{0,400}at: \{ x: e\.clientX, y: e\.clientY \}/, "rowHover 要带上指针坐标");
 }
 
 console.log("\n✅ 第二批改进 测试全部通过");

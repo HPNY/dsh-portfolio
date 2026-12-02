@@ -3,6 +3,28 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.26.7] - 2026-12-02
+
+浮窗跟手。用户的原话是「浮窗显示的时候，最好直接显示在鼠标指针边上，这样不需要每次都把鼠标移动到最右侧才能滚动浮窗里面的内容」。
+
+### Changed
+
+- **悬停预览卡改为贴在指针旁边**（原来贴在触发行右缘）。列表行几乎横跨整个面板，卡片贴行右缘时指针要横穿半屏才能滚到卡片内容；现在 380ms 延迟到期时读**最新的**指针位置，所以沿行横向移动时卡片也跟到当前位置，而不是停在“当初入行那一点”。
+- **钉住的浮窗改为开在点击处旁边**（原来固定从左上角 24/96 开始按数量错开）。⧉ 按钮把 click 事件一起传出，浮窗用实际尺寸算位置后再显示（算之前 `visibility:hidden`，避免先闪一下再跳）。
+- **定位规则统一成 `pointerPosition()` 纯函数**：优先指针右下 14px，右侧放不下翻左、下方放不下翻上，最后双向夹回视口。键盘聚焦没有指针，退回原来的贴行定位（`previewPosition`）。
+
+### Fixed
+
+- **指针监听在模块加载时就挂 `window`，Node 里 eval 产物直接炸**：`client-bundle-test.mjs` 用精简 window 桩执行产物，桩上没有 `addEventListener`，构建后测试立刻 `TypeError: window.addEventListener is not a function`。改为懒挂——首次计划显示时才挂，且先判 `typeof window.addEventListener === "function"`。
+- **钉按钮守卫测试过时**：`onClick: () => onPin(sel)` 改成了 `(e) => onPin(sel, e)`，原断言随之更新并补上“必须传点击坐标”。
+
+### Tests
+
+- 新增 `pointerPosition` 的四组纯函数断言：右下正常位、右侧翻左、下方翻上、四角贴边均不出界。
+- 新增接线守卫：预览宿主与钉住浮窗都要走指针坐标、键盘聚焦必须显式 `at: null` 退回贴行、钉按钮必须传出 click 坐标。
+- 新增「指针追踪不得在模块加载时碰 `window`」守卫（就是上面那个真 bug）。
+- 26 个套件全部通过。
+
 ## [0.26.6] - 2026-12-02
 
 一次交互收敛：**点一下就看全**。用户的原话是「当点击的时候，直接进入具体详情页，而不是只在最右侧展示部分，取消当前单击后右侧展示」。
