@@ -246,6 +246,86 @@ function KlineChart({ klines }) {
 		)
 	);
 }
+// ── 分时图的时间轴 ──
+// 沪深两市一天有 **241 个交易分钟**：09:30–11:30（121 根，含 09:30 那一笔）与
+// 13:01–15:00（120 根）。上游（腾讯 minute/query）给的是「从 09:30 起逐分钟」的
+// 稀疏数组，盘中只到当前时刻。以前这里按 `W / points.length` 铺满宽度，于是
+// 10:20 打开时分时图看起来像「已经走完了全天」——横轴被压缩，折线一路顶到右边缘。
+// 现在固定按 241 个槽位算 x 坐标，折线只画到最新一笔，右边留白 = 今天还没走完。
+const MINUTE_SLOTS = 241;
+const AM_SLOTS = 121;
+/** '0930' → 从 09:30 起算的分钟序号（0..240）；午休与收盘后夹回 [0,240]。
+ *  13:00 那一笔是午休结束的重复报价（腾讯在 13:00 复制 11:30 的量价），
+ *  归到 120 号槽，与 13:01 的 121 号槽区分开，不会把两根线重叠成一根。 */
+export function minuteSlotIndex(time) {
+	const s = String(time ?? "").replace(/\D/g, "").padStart(4, "0").slice(0, 4);
+	const h = Number(s.slice(0, 2));
+	const m = Number(s.slice(2, 4));
+	if (!Number.isFinite(h) || !Number.isFinite(m)) return 0;
+	const t = h * 60 + m;
+	if (t < 570) return 0; // 09:30 之前（集合竞价）→ 0 号槽
+	if (t <= 690) return t - 570; // 09:30–11:30 → 0..120
+	if (t < 780) return 120; // 11:30–13:00 午休 → 停在 120
+	if (t <= 900) return Math.min(MINUTE_SLOTS - 1, t - 660); // 13:00–15:00 → 120..240
+	return MINUTE_SLOTS - 1; // 15:00 之后（盘后固定价格交易）→ 末槽
+}
+
+/** 横轴刻度：五个固定时刻，落在全天轴上而不是「数据的两端」。
+ *  返回 [{ label, frac }]，frac 是 0..1 的横向占比。 */
+export const MINUTE_TICKS = [
+	{ label: "09:30", frac: 0 },
+	{ label: "10:30", frac: (60 + 0.5) / MINUTE_SLOTS },
+	{ label: "11:30/13:00", frac: AM_SLOTS / MINUTE_SLOTS },
+	{ label: "14:00", frac: (AM_SLOTS + 59.5) / MINUTE_SLOTS },
+	{ label: "15:00", frac: 1 }
+];
+
+/** 分时图真正要画的点：一槽一笔、且不含盘后。
+ *  - 13:00 那一笔是腾讯复制 11:30 的收盘量价，与 11:30 同槽，只保留 11:30；
+ *  - 15:00 之后的「盘后固定价格交易」（1506–1530）不属于连续竞价，全都会挤在
+ *    最后一个槽位上叠成一根竖线，直接丢掉——收盘价就以 15:00 那一笔为准。
+ *  返回的每一项带 slot（0..240），供 x 坐标直接用。 */
+export function minutePlotPoints(points) {
+	const out = [];
+	let lastSlot = -1;
+	for (const p of Array.isArray(points) ? points : []) {
+		const digits = String(p?.time ?? "").replace(/\D/g, "");
+		if (digits.length >= 4) {
+			const mins = Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2, 4));
+			if (Number.isFinite(mins) && mins > 900) continue; // 15:00 之后：盘后固定价格交易
+		}
+		const slot = minuteSlotIndex(p?.time);
+		if (slot <= lastSlot) continue;
+		lastSlot = slot;
+		out.push({ time: p?.time, price: p?.price, volume: p?.volume, slot });
+	}
+	return out;
+}
+
+/** 分时图的日期标签：上游给的是 20261202（无分隔符），直接显示像一串编号。
+ *  压成 12-02；已经是 2026-12-02 的也照样压。 */
+export function minuteDateLabel(date) {
+	const s = String(date ?? "");
+	if (/^\d{8}$/.test(s)) return `${s.slice(4, 6)}-${s.slice(6, 8)}`;
+	if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.slice(5);
+	return s;
+}
+
+/** 分时图的逐分钟成交量：上游给的是**当日累计量**（手），直接画柱会随时间
+ *  单调长高（看起来像「成交量越来越大」）。这里差分回逐分钟量；首根即开盘
+ *  第一分钟的累计量，累计量回退（数据源重置）时退回 0 而不是负值。 */
+export function minuteVolumeBars(points) {
+	const out = [];
+	let prev = 0;
+	for (const p of Array.isArray(points) ? points : []) {
+		const cum = Number(p?.volume);
+		const cur = Number.isFinite(cum) ? cum : prev;
+		out.push(Math.max(0, cur - prev));
+		prev = cur;
+	}
+	return out;
+}
+
 function MinuteChart({ points, prevClose, date }) {
 	const [hover, setHover] = useState(null);
 	const kwrapRef = useRef(null);
@@ -254,20 +334,24 @@ function MinuteChart({ points, prevClose, date }) {
 	const GAP = 10;
 	const VOL_H = 52;
 	const H = PRICE_H + GAP + VOL_H;
-	if (!Array.isArray(points) || points.length < 2) return h("div", { className: "lkb-empty" }, "暂无分时数据");
-	const n = points.length;
-	const step = W / n;
-	const xc = (i) => i * step + step / 2;
+	// 先滤掉午休重复报价与盘后固定价格交易：它们会和 11:30 / 15:00 挤在同一槽。
+	const pts = minutePlotPoints(points);
+	if (pts.length < 2) return h("div", { className: "lkb-empty" }, "暂无分时数据");
+	const n = pts.length;
+	// x 坐标按**全天 241 槽**算，不按数据长度：这是「分时图看起来像全天」的关键。
+	const step = W / MINUTE_SLOTS;
+	const xc = (i) => (pts[i].slot + 0.5) * step;
+	// 均价线只累加到**当前**这一笔（不是全天），否则盘中均价会被后半段的 0 稀释。
 	const avg = new Array(n).fill(null);
 	let sumPV = 0;
 	let sumV = 0;
 	for (let i = 0; i < n; i++) {
-		const v = Number(points[i].volume) || 0;
-		sumPV += (Number(points[i].price) || 0) * v;
+		const v = Number(pts[i].volume) || 0;
+		sumPV += (Number(pts[i].price) || 0) * v;
 		sumV += v;
-		avg[i] = sumV > 0 ? sumPV / sumV : points[i].price;
+		avg[i] = sumV > 0 ? sumPV / sumV : pts[i].price;
 	}
-	const prices = points.map((p) => p.price);
+	const prices = pts.map((p) => p.price);
 	let min = Math.min(...prices, ...avg);
 	let max = Math.max(...prices, ...avg);
 	if (prevClose > 0) {
@@ -283,31 +367,38 @@ function MinuteChart({ points, prevClose, date }) {
 	max += pad;
 	const py = (v) => 4 + (1 - (v - min) / (max - min)) * (PRICE_H - 8);
 	const pctAt = (v) => prevClose > 0 ? (v - prevClose) / prevClose * 100 : null;
-	const maxVol = Math.max(...points.map((p) => p.volume)) || 1;
+	const bars = minuteVolumeBars(pts);
+	const maxVol = Math.max(...bars) || 1;
 	const volBase = PRICE_H + GAP + VOL_H - 2;
 	const vh = (v) => Math.max(1, (Number(v) || 0) / maxVol * (VOL_H - 6));
-	const volColor = (i) => points[i].price >= (i > 0 ? points[i - 1].price : prevClose > 0 ? prevClose : points[0].price) ? UP_COLOR : DOWN_COLOR;
+	const volColor = (i) => pts[i].price >= (i > 0 ? pts[i - 1].price : prevClose > 0 ? prevClose : pts[0].price) ? UP_COLOR : DOWN_COLOR;
 	const hi = hover === null ? n - 1 : Math.min(Math.max(hover.i, 0), n - 1);
-	const hb = points[hi];
-	const base = prevClose > 0 ? prevClose : points[0].price;
+	const hb = pts[hi];
+	const base = prevClose > 0 ? prevClose : pts[0].price;
 	const hPct = base > 0 ? (hb.price - base) / base * 100 : null;
 	const onMove = (e) => {
 		const rect = e.currentTarget.getBoundingClientRect();
 		if (rect.width <= 0) return;
-		const i = Math.min(Math.max(Math.floor((e.clientX - rect.left) / rect.width * n), 0), n - 1);
+		// 命中按全天轴反算：鼠标落在右侧空白（今天还没走到的时段）时夹回最后一笔。
+		const slot = Math.round((e.clientX - rect.left) / rect.width * MINUTE_SLOTS - 0.5);
+		let i = 0;
+		while (i < n - 1 && pts[i + 1].slot <= slot) i++;
 		setHover({ i, x: e.clientX - rect.left, y: e.clientY - rect.top });
 	};
 	const fmtT = (t) => /^\d{4}$/.test(String(t ?? "")) ? `${String(t).slice(0, 2)}:${String(t).slice(2)}` : String(t ?? "");
 	const gridYs = [0, 1 / 3, 2 / 3, 1].map((f) => 4 + f * (PRICE_H - 8));
 	const yTicks = [max, (min + max) / 2, min];
-	const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * (n - 1)));
 	const tipW = 150;
 	const tipH = 110;
 	const wrapW = kwrapRef.current !== null && kwrapRef.current.clientWidth > 0 ? kwrapRef.current.clientWidth : W;
 	const tipLeft = hover === null ? 0 : hover.x + 14 + tipW > wrapW ? Math.max(0, hover.x - 14 - tipW) : hover.x + 14;
 	const tipTop = hover === null ? 0 : hover.y + 14 + tipH > H ? Math.max(0, hover.y - 14 - tipH) : hover.y + 14;
-	const pricePts = points.map((_, i) => `${xc(i).toFixed(1)},${py(points[i].price).toFixed(1)}`).join(" ");
+	const pricePts = pts.map((p, i) => `${xc(i).toFixed(1)},${py(p.price).toFixed(1)}`).join(" ");
 	const avgPts = avg.map((v, i) => `${xc(i).toFixed(1)},${py(v).toFixed(1)}`).join(" ");
+	// 最新一笔的位置：画一个小圆点并延伸到右边界，让「当前时刻」一眼可见。
+	const lastX = xc(n - 1);
+	const lastY = py(pts[n - 1].price);
+	const barW = Math.max(1.2, step * 0.62);
 	return h(
 		"div",
 		null,
@@ -320,20 +411,25 @@ function MinuteChart({ points, prevClose, date }) {
 				gridYs.map(
 					(y, gi) => h("line", { key: "g" + gi, x1: 0, x2: W, y1: y, y2: y, stroke: "var(--dsw-alias-border-l1,#eceef1)", strokeWidth: 0.6, vectorEffect: "non-scaling-stroke" })
 				),
+				// 午休分隔线：全天轴上 11:30 与 13:00 之间没有交易，画一条竖线把两段分开。
+				h("line", { x1: AM_SLOTS * step, x2: AM_SLOTS * step, y1: 0, y2: volBase, stroke: "var(--dsw-alias-border-l1,#eceef1)", strokeDasharray: "3 3", strokeWidth: 0.8, vectorEffect: "non-scaling-stroke" }),
 				prevClose > 0 ? h("line", { x1: 0, x2: W, y1: py(prevClose), y2: py(prevClose), stroke: "#868e96", strokeDasharray: "4 3", strokeWidth: 0.8, vectorEffect: "non-scaling-stroke", opacity: 0.8 }) : null,
-				points.map(
-					(_, i) => h("rect", {
+				bars.map(
+					(v, i) => h("rect", {
 						key: "v" + i,
-						x: xc(i) - Math.max(0.8, step * 0.3),
-						y: volBase - vh(points[i].volume),
-						width: Math.max(1.6, step * 0.6),
-						height: vh(points[i].volume),
+						x: xc(i) - barW / 2,
+						y: volBase - vh(v),
+						width: barW,
+						height: vh(v),
 						fill: volColor(i),
 						opacity: 0.55
 					})
 				),
 				h("polyline", { points: pricePts, fill: "none", stroke: "#4263eb", strokeWidth: 1.2, vectorEffect: "non-scaling-stroke" }),
 				h("polyline", { points: avgPts, fill: "none", stroke: "#f08c00", strokeWidth: 1.1, vectorEffect: "non-scaling-stroke", opacity: 0.95 }),
+				// 最新价圆点 + 虚线延伸到右边界：视觉上区分「已走完的时段」与「还没到的时段」。
+				h("line", { x1: lastX, x2: lastX, y1: 2, y2: volBase, stroke: "#4263eb", strokeDasharray: "2 3", strokeWidth: 0.8, vectorEffect: "non-scaling-stroke", opacity: 0.45 }),
+				h("circle", { cx: lastX, cy: lastY, r: 2.4, fill: "#4263eb" }),
 				h("line", { x1: 0, x2: W, y1: PRICE_H + GAP / 2, y2: PRICE_H + GAP / 2, stroke: "var(--dsw-alias-border-l1,#eceef1)", strokeWidth: 0.6, vectorEffect: "non-scaling-stroke" }),
 				hover !== null && hover.i >= 0 && hover.i < n ? h("line", { x1: xc(hover.i), x2: xc(hover.i), y1: 2, y2: volBase, stroke: "#868e96", strokeDasharray: "4 3", strokeWidth: 0.8, vectorEffect: "non-scaling-stroke" }) : null
 			),
@@ -341,7 +437,7 @@ function MinuteChart({ points, prevClose, date }) {
 				"div",
 				{ className: "lkb-maxis" },
 				yTicks.map(
-					(t, ti) => h("span", { key: "l" + ti, className: "lkb-maxL", style: { top: Math.max(10, Math.min(PRICE_H - 2, py(t))) } }, fmt(t))
+					(t, ti) => h("span", { key: "l" + ti, className: "lkb-maxL", style: { top: Math.max(10, Math.min(PRICE_H - 2, py(t))) } }, fmt(t)),
 				),
 				prevClose > 0 ? yTicks.map(
 					(t, ti) => h("span", { key: "r" + ti, className: "lkb-maxR " + trend(pctAt(t)), style: { top: Math.max(10, Math.min(PRICE_H - 2, py(t))) } }, fmtPct(pctAt(t)))
@@ -350,7 +446,7 @@ function MinuteChart({ points, prevClose, date }) {
 			hover === null ? null : h(
 				"div",
 				{ className: "lkb-kTip", style: { left: tipLeft, top: tipTop } },
-				h("div", { className: "tipDate" }, `${String(date ?? "").includes("-") ? String(date).slice(5) : String(date ?? "")} ${fmtT(hb.time)}`),
+				h("div", { className: "tipDate" }, `${minuteDateLabel(date)} ${fmtT(hb.time)}`),
 				h("span", null, "价"),
 				h("b", { className: trend(hPct) }, fmt(hb.price)),
 				h("span", null, "均"),
@@ -358,13 +454,21 @@ function MinuteChart({ points, prevClose, date }) {
 				h("span", null, "幅"),
 				h("b", { className: trend(hPct) }, fmtPct(hPct)),
 				h("span", null, "量"),
-				h("b", null, fmtVol(hb.volume))
+				h("b", null, fmtVol(bars[hi]))
 			),
 			h(
 				"div",
 				{ className: "lkb-kaxis" },
-				ticks.map(
-					(ti, tk) => h("span", { key: tk, style: { left: `${Math.min(96, Math.max(4, xc(ti) / W * 100))}%` } }, fmtT(points[ti]?.time))
+				// 首尾刻度的锚点要贴在两端（.lkb-kaxis span 默认 translateX(-50%)，
+				// 直接放在 0%/100% 会被裁掉半个字）。
+				MINUTE_TICKS.map(
+					(tk, ti) => h("span", {
+						key: ti,
+						style: {
+							left: `${tk.frac * 100}%`,
+							transform: ti === 0 ? "none" : ti === MINUTE_TICKS.length - 1 ? "translateX(-100%)" : "translateX(-50%)"
+						}
+					}, tk.label)
 				)
 			)
 		)
