@@ -1,10 +1,11 @@
-// 持仓看板 dsh-portfolio — 客户端 bundle 源码：主面板页面（页签 + 右栏联动详情 + 钻取子页 + 预警 toast）
+// 持仓看板 dsh-portfolio — 客户端 bundle 源码：主面板页面（页签 + 整页详情 + 浮窗 + 预警 toast）
 // 由 build.mjs 打包进 lib/client.js（npm run build）；不要手改产物。
 //
 // 「弹窗 → 页面」迁移后的形态：本组件由宿主经 main slot 挂载（见 entry.js），
-// 不再自带 createRoot / 遮罩 / 拖拽 / 关闭按钮；个股与基金详情是右栏联动
-// （DetailRail），「⤢ 打开完整详情」钻取为子页（SubDetail）。弹窗时代的
-// 窗口系统（wins/z 序/拖拽/ESC 关窗）已全部退役。
+// 不再自带 createRoot / 遮罩 / 拖拽 / 关闭按钮；**点行即进入整页详情**
+// （SubDetail，面包屑「‹ 返回」回列表）。弹窗时代的窗口系统（wins/z 序/拖拽/
+// ESC 关窗）与过渡期的「右侧详情栏联动」均已退役——右栏只展示半个详情，
+// 资金流/F10 还得再点一次才能看全，点两下才到位，不如一步到位。
 import { h, useCallback, useEffect, useRef, useState } from "./react.js";
 import { API, api, calendarHint, closeConfirm, ConfirmDialog, confirmListeners, cnMarket, loadAnalysisConfig, marketOpenLabel, normCode, onToast, ToastStack, useAnalysisConfig, useInterval } from "./core.js";
 import { IndicesTab } from "./indices-tab.js";
@@ -17,7 +18,7 @@ import { OtcFundTab } from "./otc-fund-tab.js";
 import { SettingsDialog } from "./settings.js";
 import { StockDetailContent } from "./detail.js";
 import { FundDetailContent } from "./fund-detail.js";
-import { PreviewHost } from "./hover-preview.js";
+import { PreviewHost, hidePreview } from "./hover-preview.js";
 import { DISPLAY_NAME } from "../../lib/identity.js";
 import { BRAND_ICON_SVG } from "./icon.js";
 
@@ -102,23 +103,21 @@ function tabIcon(key) {
 
 /** ESC 的作用目标（纯函数，导出以便逐场景对照测试）。
  *
- * 页面化后没有"窗口栈"了，ESC 的层级变成：先退钻取子页（drill），再收起右栏
- * 详情（selection），都没有就什么都不做——页面不像弹窗那样可以"关掉"。
- * 输入框里的 ESC 由调用方先行放行，不进这里。
+ * 详情已改为整页钻取，只剩一层：在详情页里按 ESC 退回列表，在列表里什么都不做
+ * ——页面不像弹窗那样可以"关掉"。输入框里的 ESC 由调用方先行放行，不进这里。
  */
 export function escTarget(view) {
 	if (view.drill === true) return "drill";
-	if (view.selected === true) return "selection";
 	return null;
 }
 
 export function PortfolioPage() {
 	const [tab, setTab] = useState("indices");
-	// 右栏联动的当前选中（个股/基金）与钻取子页快照。
-	const [selected, setSelected] = useState(null);
+	// 当前打开的整页详情快照（null = 停在列表）。点任意行直接进这里，
+	// 不再有"先右栏预览、再点一下看全"的两段式。
 	const [drill, setDrill] = useState(null);
-	// 浮窗（方向 A 叠加）：右栏常驻联动之外，用户可把若干标的**钉成浮窗**并排对比
-	// （与弹窗时代的"多开对比"同一用法）。浮窗只读展示报价+分时，不抢右栏职责。
+	// 浮窗（方向 A 叠加）：在整页详情之外，用户可把若干标的**钉成浮窗**并排对比
+	// （与弹窗时代的"多开对比"同一用法）。浮窗只读展示报价+分时，不抢详情页职责。
 	const [floats, setFloats] = useState([]);
 	const [watchCodes, setWatchCodes] = useState([]);
 	const [watchBump, setWatchBump] = useState(0);
@@ -128,40 +127,43 @@ export function PortfolioPage() {
 	useEffect(() => {
 		loadAnalysisConfig();
 	}, []);
-	// 点行 → 右栏联动（不再是开窗）。指数同样进右栏；不可交易的语义由内容层标注。
+	// 点行 → 直接进整页详情（不再是右栏联动）。指数同样进详情；不可交易的语义
+	// 由内容层标注。
 	const openStock = useCallback((rawCode, rawName) => {
 		const code = normCode(rawCode ?? "");
 		if (!/^(sh|sz|bj)\d{6}$/.test(code)) return;
+		// 点进详情后列表行被卸载，mouseleave 不一定补发——不主动收掉的话，
+		// 悬停预览卡会盖在详情页面包屑上，看起来像"点了没反应"。
+		hidePreview(true);
 		const name = rawName ?? rawCode;
 		// Index codes (上证/深证系列、北证指数) show a quote too — but
 		// they are not tradable: no 加自选 and no 涨停/跌停 display.
 		const isIndex = /^(sh000|sz399|sh899|bj899)/.test(code);
-		setSelected({ kind: "stock", code, name, isIndex });
-		setDrill(null);
+		setDrill({ kind: "stock", code, name, isIndex });
 	}, []);
 	// 基金详情：接受整行快照（基金页点行）或 (code, name)（行情页搜索结果）。
 	const openFund = useCallback((raw, maybeName) => {
 		const fund = typeof raw === "object" && raw !== null ? raw : { code: raw, name: maybeName };
 		const code = String(fund?.code ?? "");
 		if (!/^\d{6}$/.test(code)) return;
-		setSelected({ kind: "fund", code, name: fund?.name ?? code, fund });
-		setDrill(null);
+		hidePreview(true);
+		setDrill({ kind: "fund", code, name: fund?.name ?? code, fund });
 	}, []);
 	const bumpWatch = () => setWatchBump((v) => v + 1);
 	const [fundBump, setFundBump] = useState(0);
 	const bumpFund = () => setFundBump((v) => v + 1);
-	// 浮窗：把当前右栏标的钉成浮窗（同码已开则提到最前，不重复开）。
+	// 浮窗：把详情页里的标的钉成浮窗（同码已开则提到最前，不重复开）。
 	// 位置按已开数量错开，避免完全重叠；z 递增保证后开的在上。
-	const pinFloat = useCallback(() => {
-		if (selected === null) return;
+	const pinFloat = useCallback((sel) => {
+		if (sel === null || sel === void 0) return;
 		setFloats((prev) => {
-			const exist = prev.find((f) => f.code === selected.code);
+			const exist = prev.find((f) => f.code === sel.code);
 			const z = (prev.reduce((m, f) => Math.max(m, f.z), 100) ?? 100) + 1;
-			if (exist) return prev.map((f) => (f.code === selected.code ? { ...f, z } : f));
+			if (exist) return prev.map((f) => (f.code === sel.code ? { ...f, z } : f));
 			const k = prev.length;
-			return [...prev, { ...selected, id: `${selected.code}-${z}`, x: 24 + k * 28, y: 96 + k * 24, z }];
+			return [...prev, { ...sel, id: `${sel.code}-${z}`, x: 24 + k * 28, y: 96 + k * 24, z }];
 		});
-	}, [selected]);
+	}, []);
 	const closeFloat = (code) => setFloats((prev) => prev.filter((f) => f.code !== code));
 	const focusFloat = (code) =>
 		setFloats((prev) => {
@@ -197,19 +199,17 @@ export function PortfolioPage() {
 			closeConfirm(false);
 		};
 	}, []);
-	// ESC：先退钻取子页，再收起右栏详情（层级见 escTarget）；输入框里的 ESC 不劫持。
+	// ESC：在详情页里退回列表（层级见 escTarget）；输入框里的 ESC 不劫持。
 	useEffect(() => {
 		const onKey = (e) => {
 			if (e.key !== "Escape") return;
 			const t = e.target;
 			if (t !== null && t !== void 0 && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-			const target = escTarget({ drill: drill !== null, selected: selected !== null });
-			if (target === "drill") setDrill(null);
-			else if (target === "selection") setSelected(null);
+			if (escTarget({ drill: drill !== null }) === "drill") setDrill(null);
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [drill, selected]);
+	}, [drill]);
 	useEffect(() => {
 		let alive = true;
 		const refresh = () =>
@@ -319,27 +319,21 @@ export function PortfolioPage() {
 				)
 				)
 			: null,
+		// 详情是**整页**：有 drill 就整块换成详情页，列表连挂载都不保留（返回时
+		// 列表按 tab 状态重挂，滚动位置回到顶部——与"进入一个页面"的预期一致）。
 		drill !== null
-			? h(SubDetail, { sel: drill, onBack: () => setDrill(null), onWatched: bumpWatch, onFundChanged: bumpFund })
+			? h(SubDetail, {
+					sel: drill,
+					onBack: () => setDrill(null),
+					onPin: pinFloat,
+					pinned: floats.some((f) => f.code === drill.code),
+					onWatched: bumpWatch,
+					onFundChanged: bumpFund,
+				})
 			: h(
 					"div",
-					{ className: "lkb-split" },
-					h(
-			"div",
-			{ className: "lkb_body", id: "lkb-tabpanel", role: "tabpanel", "aria-labelledby": `lkb-tab-${tab}` },
-			h("div", { key: tab, className: "lkb_tabPanelIn" }, body)
-		),
-					selected === null
-						? null
-						: h(DetailRail, {
-								sel: selected,
-								onClose: () => setSelected(null),
-								onDrill: () => setDrill(selected),
-								onPin: pinFloat,
-								pinned: floats.some((f) => f.code === selected.code),
-								onWatched: bumpWatch,
-								onFundChanged: bumpFund,
-							})
+					{ className: "lkb_body", id: "lkb-tabpanel", role: "tabpanel", "aria-labelledby": `lkb-tab-${tab}` },
+					h("div", { key: tab, className: "lkb_tabPanelIn" }, body)
 				),
 		// 浮窗层（方向 A 叠加）：钉住的标的并排对比，可拖拽/关闭/置顶。
 		floats.length === 0 ? null : h(FloatLayer, { floats, onClose: closeFloat, onFocus: focusFloat }),
@@ -357,8 +351,12 @@ export function PortfolioPage() {
 	);
 }
 
-/** 钻取子页：面包屑 + 完整详情（设计方向 B 的整页形态，由右栏「⤢ 打开完整详情」进入）。 */
-function SubDetail({ sel, onBack, onWatched, onFundChanged }) {
+/** 详情页：面包屑 + 完整详情（点列表任意一行直接进入，‹ 返回 / ESC 回列表）。
+ *
+ * 页面内是**完整档**（13 档周期 + 资金流 + F10），不再是右栏那种砍掉大半的紧凑版；
+ * 面包屑里的 ⧉ 可把当前标的钉成浮窗，用于多只并排对比。
+ */
+function SubDetail({ sel, onBack, onPin, pinned, onWatched, onFundChanged }) {
 	const mkt = sel.kind === "stock" ? cnMarket(String(sel.code).slice(0, 2).toUpperCase()) : "";
 	return h(
 		"div",
@@ -369,7 +367,23 @@ function SubDetail({ sel, onBack, onWatched, onFundChanged }) {
 			h("button", { className: "lkb-backBtn", type: "button", onClick: onBack }, "‹ 返回"),
 			h("span", { className: "lkb-subTitle" }, sel.kind === "fund" ? sel.fund?.name || sel.name || sel.code : sel.name ?? sel.code),
 			h("span", { className: "lkb-code" }, sel.code),
-			mkt === "" ? null : h("span", { className: "lkb-mktTag" }, mkt)
+			mkt === "" ? null : h("span", { className: "lkb-mktTag" }, mkt),
+			// 钉按钮紧跟市场标签，不推到最右：宿主在主区域右上角有常驻控件，
+			// 贴右端会被它盖住（实测 elementFromPoint 命中的是宿主的 svg）。
+			h(
+				"button",
+				{
+					className: "lkb-pinBtn",
+					type: "button",
+					title: pinned ? "已钉为浮窗（可并排对比）" : "钉为浮窗并排对比",
+					"data-active": pinned ? "true" : "false",
+					"aria-pressed": pinned ? "true" : "false",
+					// 必须把当前标的显式传回去：pinFloat 不再从闭包读 selected，
+					// 直接写 onClick: onPin 会把 click 事件当成标的塞进浮窗。
+					onClick: () => onPin(sel),
+				},
+				"⧉"
+			)
 		),
 		sel.kind === "fund"
 			? h(FundDetailContent, { fund: sel.fund, onChanged: onFundChanged, variant: "page" })
@@ -377,10 +391,10 @@ function SubDetail({ sel, onBack, onWatched, onFundChanged }) {
 	);
 }
 
-/** 浮窗层（方向 A 叠加在方向 C 之上）：把钉住的标的做成可拖拽浮窗并排对比。
+/** 浮窗层：把详情页里钉住的标的做成可拖拽浮窗并排对比。
  *
  * 与弹窗时代的多窗对比是同一用法，但职责收窄：浮窗只承载「报价 + 分时」的轻量
- * 对比视图（完整分析仍在右栏 / 钻取子页），所以不开满详情、不抢右栏。
+ * 对比视图（完整分析在详情页里看），所以不开满详情、不抢主区域。
  * 拖拽用 pointer 事件 + 视口夹取，逻辑与旧详情窗一致（避免浮窗被拖出屏幕）。
  */
 function FloatLayer({ floats, onClose, onFocus }) {
@@ -438,37 +452,6 @@ function FloatCard({ item, onClose, onFocus }) {
 			: h(StockDetailContent, { code: item.code, name: item.name, isIndex: item.isIndex, variant: "rail" })
 	);
 }
-/** 右栏联动详情（设计方向 C）：列表点行即切换，✕ 收起，⤢ 钻取完整详情，
- *  ⧉ 把当前标的钉成浮窗（方向 A 叠加：右栏看一只、浮窗并排对比多只）。 */
-function DetailRail({ sel, onClose, onDrill, onPin, pinned, onWatched, onFundChanged }) {
-	return h(
-		"aside",
-		{ className: "lkb-rail" },
-		h(
-			"div",
-			{ className: "lkb-railHead" },
-			h("span", { className: "lkb-railTitle" }, sel.kind === "fund" ? sel.fund?.name || sel.name || sel.code : sel.name ?? sel.code),
-			h("span", { className: "lkb-code" }, sel.code),
-			h(
-				"button",
-				{
-					className: "lkb-pinBtn",
-					type: "button",
-					title: pinned ? "已钉为浮窗（可并排对比）" : "钉为浮窗并排对比",
-					"data-active": pinned ? "true" : "false",
-					"aria-pressed": pinned ? "true" : "false",
-					onClick: onPin,
-				},
-				"⧉"
-			),
-			h("button", { className: "lkb_close", title: "收起详情栏", onClick: onClose }, "✕")
-		),
-		sel.kind === "fund"
-			? h(FundDetailContent, { fund: sel.fund, onChanged: onFundChanged, onDrill, variant: "rail" })
-			: h(StockDetailContent, { code: sel.code, name: sel.name, isIndex: sel.isIndex, onWatched, onDrill, variant: "rail" })
-	);
-}
-
 /** 侧栏面板行的图标（sidebar.panellist 的注册组件）：宿主按 size 传 16（展开）/ 18（折叠栏）。
  *  品牌 SVG 是 currentColor 线框，自动随行的选中态与深色主题变色。 */
 export function PanelIcon({ size = 16 }) {

@@ -190,14 +190,14 @@ console.log("== ③ 快讯自动刷新不丢页 ==");
 	assert.match(clientSrc.news, /if \(seq !== newsLoadSeq\.current\) return; \/\/ 已被更新的请求取代/, "loadThrough 要有 stale 守卫");
 }
 
-console.log("== ④ ESC 的作用层级（先退钻取子页，再收右栏） ==");
+console.log("== ④ ESC 的作用层级（详情页里退回列表） ==");
 {
-	// 弹窗时代的「ESC 关置顶窗口」随窗口系统退役；页面化的层级是
-	// 钻取子页 → 右栏详情 → 无动作，判定集中在纯函数 escTarget 里。
+	// 弹窗时代的「ESC 关置顶窗口」随窗口系统退役；右栏联动也随"点行直进详情页"
+	// 退役。现在的层级只有一层：在详情页里退回列表 → 无动作。判定集中在纯函数
+	// escTarget 里，列表页不像弹窗那样可以"关掉"。
 	const escTarget = extractFunction(bundle, "escTarget");
-	assert.equal(escTarget({ drill: true, selected: true }), "drill", "有钻取子页时 ESC 先退子页");
-	assert.equal(escTarget({ drill: false, selected: true }), "selection", "没有子页时 ESC 收右栏");
-	assert.equal(escTarget({ drill: false, selected: false }), null, "什么都没有时 ESC 不动作（页面不像弹窗可关）");
+	assert.equal(escTarget({ drill: true }), "drill", "在详情页里 ESC 退回列表");
+	assert.equal(escTarget({ drill: false }), null, "在列表里 ESC 不动作（页面不像弹窗可关）");
 
 	// 接线守卫：ESC 处理必须走 escTarget，且不在输入框里劫持
 	const uses = clientSrc.panel.match(/escTarget\(/g) ?? [];

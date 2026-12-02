@@ -111,7 +111,7 @@ function NavChart({ points, costNav, height = 220 }) {
 }
 
 /** 基金详情**内容**（右栏紧凑版 / 钻取子页完整版共用），见文件头的变体约定。 */
-export function FundDetailContent({ fund, onChanged, onDrill, variant = "page" }) {
+export function FundDetailContent({ fund, onChanged, variant = "page" }) {
 	const code = String(fund?.code ?? "");
 	const [data, setData] = useState(null);
 	const [positions, setPositions] = useState([]);
@@ -185,7 +185,7 @@ export function FundDetailContent({ fund, onChanged, onDrill, variant = "page" }
 			.catch(notifyFailure("加入基金"));
 	};
 
-	// 操作行（原窗头按钮的去处）：加入/移出基金 + 右栏专属的「打开完整详情」。
+	// 操作行（原窗头按钮的去处）：加入/移出基金。
 	const actionsRow = h(
 		"div",
 		{ className: "lkb-detailActions" },
@@ -199,8 +199,7 @@ export function FundDetailContent({ fund, onChanged, onDrill, variant = "page" }
 				onClick: toggleTrack,
 			},
 			tracked === true ? "移出基金" : "加入基金"
-		),
-		onDrill ? h("button", { className: "lkb-btnPrimary", onClick: onDrill }, "⤢ 打开完整详情") : null
+		)
 	);
 	// 三档变体：page=钻取子页（全量）/ rail=右栏（含操作行）/ preview=悬停预览（最轻）
 	const isPreview = variant === "preview";
@@ -222,7 +221,7 @@ export function FundDetailContent({ fund, onChanged, onDrill, variant = "page" }
 				item("披露状态", estimate ? "估值" : "已披露"),
 				item("净值日期", estimate ? data?.estimateTime || "估值中" : data?.latestDate || "—")
 			),
-			// 阶段涨幅（完整版专属：右栏留给「打开完整详情」）
+			// 阶段涨幅（完整版专属：浮窗紧凑版只留净值与持仓）
 			variant !== "page" ? null : h(
 				"div",
 				null,

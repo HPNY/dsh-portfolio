@@ -5,21 +5,19 @@ const CSS = `
 /* ---- 页面骨架（「弹窗 → 页面」迁移后）：页头 / 页签 / 主从分栏 / 详情 / 页脚 ----
    注意：这段是模板字符串，注释里**不能出现反引号**，否则会提前截断字符串。
    弹窗时代的 .lkb_overlay / .lkb_card / .lkb-win 与侧边栏 DOM 入口（.lkb_entry*）
-   已随迁移退役：面板由宿主经 main slot 挂载成页面，详情走右栏联动（方向 C）
-   与钻取子页（方向 B）。表格样式作用域从 .lkb_card 平移到 .lkb-page。 */
+   已随迁移退役：面板由宿主经 main slot 挂载成页面，点行直接进**整页详情**
+   （.lkb-sub）。过渡期的右侧详情栏联动也已移除——右栏只能看半个详情，还得
+   再点一次才看全，不如一次点击直进详情页。表格样式作用域从 .lkb_card 平移到 .lkb-page。 */
 /* 面板宽度取决于侧栏是否折叠、窗口大小，用**容器查询**比媒体查询准确：
    容器就是页面根节点自己（container-type:inline-size），断点按"面板实际可用宽度"
    而不是"窗口宽度"触发——侧栏展开/折叠时面板宽度会变，媒体查询感知不到。 */
 .lkb-page{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--dsw-alias-bg-overlay,#fdfdfd);color:var(--dsw-alias-label-primary,#1c1e26);font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;container-type:inline-size;container-name:lkbpage}
-.lkb-split{flex:1;min-height:0;display:flex;align-items:stretch}
-.lkb-split .lkb_body{flex:1;min-width:0}
-.lkb-rail{flex:none;width:clamp(320px,36%,440px);min-height:0;display:flex;flex-direction:column;border-left:1px solid var(--dsw-alias-border-l1,#e8e9ed);background:var(--dsw-alias-bg-base,#fff)}
-.lkb-railHead{flex:none;display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--dsw-alias-border-l1,#e8e9ed)}
-.lkb-railTitle{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.lkb-railHead .lkb_close{margin-left:auto}
 .lkb-sub{flex:1;min-height:0;display:flex;flex-direction:column}
 .lkb-crumb{flex:none;display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--dsw-alias-border-l1,#e8e9ed);background:var(--dsw-alias-bg-base,#fff)}
 .lkb-subTitle{font-size:16px;font-weight:700}
+/* 面包屑里的「钉为浮窗」按钮：紧跟市场标签，不推到最右——
+   宿主在主区域右上角有常驻控件（实测会盖住贴右的按钮，点不到）。 */
+.lkb-crumb .lkb-pinBtn{margin-left:2px}
 .lkb-backBtn{cursor:pointer;background:0 0;border:none;color:#3b5bdb;font-size:13px;font-weight:600;padding:5px 10px;border-radius:8px}
 .lkb-backBtn:hover{background:var(--dsw-alias-interactive-bg-hover,#f2f3f5)}
 /* 详情内容容器（右栏紧凑版 / 钻取子页完整版共用）：自身是 flex 列，
@@ -73,25 +71,21 @@ body[data-ds-dark-theme] .lkb-hoverCard{background:#2c2c2e;border-color:#ffffff1
 body[data-ds-dark-theme] .lkb-hoverHead{background:#2c2c2e;border-color:#ffffff14}
 /* ---- 响应式断点（容器查询，按面板实际宽度）---------------------------------
    三档：
-     >=1080px  宽屏：现状（右栏 36%、浮窗/预览大尺寸）
-     860-1080  中屏：右栏收窄、页面留白收紧、报价网格降到 2 列
-     <860      窄屏：右栏改为**浮层抽屉**（覆盖在列表上方而不是挤占宽度），
-               表格允许横向滚动（否则 nowrap 的单元格会被 overflow:hidden 裁掉）
+     >=1080px  宽屏：现状（浮窗/预览大尺寸）
+     860-1080  中屏：页面留白收紧、报价网格降到 2 列
+     <860      窄屏：页签只留图标、表格允许横向滚动（否则 nowrap 的单元格
+               会被 overflow:hidden 裁掉）
    DSH 自己的侧栏也用容器查询处理折叠态，这里沿用同一机制。 */
 @container lkbpage (max-width:1080px){
   .lkb_body{padding:12px 14px 8px}
   .lkb_head{padding:10px 14px}
   .lkb_tabBar{padding:8px 12px;gap:6px}
-  .lkb-rail{width:clamp(280px,32%,360px)}
   .lkb-crumb{padding:10px 14px}
   .lkb-foot{padding:8px 14px}
 }
 /* 表格在窄容器里横向滚动：包一层滚动壳，避免 nowrap 单元格被裁。
    .lkb-page 的表格规则本身不动，只改滚动行为。 */
 @container lkbpage (max-width:860px){
-  /* 右栏改为覆盖式抽屉：绝对定位浮在列表右侧之上，不占布局宽度 */
-  .lkb-split{position:relative}
-  .lkb-rail{position:absolute;top:0;right:0;bottom:0;width:min(420px,88%);z-index:20;box-shadow:-12px 0 32px #00000026;border-left:1px solid var(--dsw-alias-border-l1,#e8e9ed)}
   .lkb_body{padding:10px 12px 6px}
   .lkb_tabLabel{display:none}
   .lkb_tab{padding:0 10px}
@@ -108,7 +102,6 @@ body[data-ds-dark-theme] .lkb-hoverHead{background:#2c2c2e;border-color:#ffffff1
   .lkb_headTitle{font-size:14px}
   .lkb_tab{padding:0 8px}
   .lkb-heroGrid{grid-template-columns:repeat(2,1fr)}
-  .lkb-rail{width:100%;box-shadow:none}
 }
 /* 浮窗与悬停预览在小视口下收窄（这两个是 fixed 定位，按视口而非面板宽度，用媒体查询） */
 @media (max-width:900px){
@@ -419,7 +412,7 @@ body[data-ds-dark-theme] .lkb-alertCond{color:#a5b4fc}
 .lkb-toasts{position:fixed;right:16px;bottom:16px;z-index:2147483647;display:flex;flex-direction:column;gap:8px;max-width:min(420px,86vw)}
 .lkb-toast{cursor:pointer;background:linear-gradient(var(--dsw-alias-bg-base,#fff),var(--dsw-alias-bg-base,#fff)),#fff;border:1px solid #f0b37e;border-left:4px solid #f08c00;border-radius:10px;box-shadow:0 12px 40px #00000040;padding:10px 14px;font-size:12.5px;line-height:1.5;color:var(--dsw-alias-label-primary,#1c1e26);font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;animation:lkb-rowIn .18s ease-out}
 body[data-ds-dark-theme] .lkb-toast{background:linear-gradient(#3a3a3c,#3a3a3c),#3a3a3c;border-color:#f08c0066}
-body[data-ds-dark-theme] .lkb-rail,body[data-ds-dark-theme] .lkb-crumb,body[data-ds-dark-theme] .lkb-railHead{background:#2c2c2e;border-color:#ffffff14}
+body[data-ds-dark-theme] .lkb-crumb{background:#2c2c2e;border-color:#ffffff14}
 body[data-ds-dark-theme] .lkb-posCard{background:#3a3a3c;border-color:#ffffff14}
 body[data-ds-dark-theme] .lkb-hero{background:#3a3a3c;border-color:#ffffff14}
 body[data-ds-dark-theme] .lkb-mktTag{background:#3a3a3c;color:#a2a7b3}

@@ -114,18 +114,21 @@ check(
 	"DOM 注入式侧边栏挂载已退役（无 cloneNativeEntry / mountSidebarEntry / scrollport 定位）",
 	!/function cloneNativeEntry\(/.test(src) && !/function mountSidebarEntry\(/.test(src) && !/data-sidebar-scrollport/.test(src)
 );
-// ── 页面形态：主从联动右栏（方向 C）+ 钻取子页（方向 B）────────────────
+// ── 页面形态：点行直接进整页详情（方向 B 单层）──────────────────────────
+// 需求原话：「点击的时候，直接进入具体详情页，而不是只在最右侧展示部分」。
+// 右栏联动（DetailRail / .lkb-rail / lkb-split）已整体退役：右栏只能看半个
+// 详情，资金流与 F10 还要再点一次，等于两次点击才看全。
 check(
-	"点行联动右栏详情（DetailRail，不再是开窗）",
-	src.includes("function DetailRail(") && /h\(\s*"aside",\s*\{ className: "lkb-rail" \}/.test(src)
+	"右栏联动已退役（无 DetailRail / .lkb-rail / lkb-split 残留）",
+	!/function DetailRail\(/.test(src) && !/lkb-rail/.test(src) && !/lkb-split/.test(src) && !/selected === null/.test(src)
 );
 check(
-	"右栏「⤢ 打开完整详情」钻取子页（SubDetail，面包屑返回，变体 rail/page 分工）",
-	src.includes("function SubDetail(") && src.includes("onDrill: () => setDrill(selected)") && src.includes('variant: "page"') && src.includes('variant: "rail"')
+	"点行直接进整页详情（SubDetail 单层，变体 page/rail 分工给浮窗）",
+	src.includes("function SubDetail(") && src.includes('setDrill({ kind: "stock"') && src.includes('variant: "page"') && src.includes('variant: "rail"') && !src.includes("onDrill")
 );
 check(
-	"ESC 层级：先退钻取再收右栏（escTarget 纯函数接线）",
-	src.includes("function escTarget(") && src.includes("escTarget({ drill: drill !== null, selected: selected !== null })")
+	"ESC 层级：详情页里退回列表（escTarget 纯函数接线，列表里不动作）",
+	src.includes("function escTarget(") && src.includes("escTarget({ drill: drill !== null })") && !src.includes("return \"selection\"")
 );
 check(
 	"右栏持仓卡复用自选页的内联编辑与预警表单",
@@ -149,8 +152,8 @@ check(
 	/@container lkbpage \(max-width:1080px\)/.test(src) && /@container lkbpage \(max-width:860px\)/.test(src) && /@container lkbpage \(max-width:640px\)/.test(src)
 );
 check(
-	"窄容器下右栏改覆盖式抽屉（不挤占列表宽度）",
-	/@container lkbpage \(max-width:860px\)[\s\S]*?\.lkb-rail\{position:absolute/.test(src)
+	"窄容器下不再有右栏抽屉（右栏已退役，宽度让给详情页正文）",
+	!/\.lkb-rail\{/.test(src)
 );
 check(
 	"窄容器下宽表可横向滚动（不再被 overflow:hidden 裁掉）",
@@ -202,7 +205,7 @@ check(
 	/setPointerCapture\?\.\(e\.pointerId\)/.test(src) && /Math\.max\(8 - d\.w \+ 80/.test(src) && /window\.innerHeight - 40/.test(src)
 );
 check(
-	"浮窗复用右栏同一套紧凑内容（variant rail，不重复实现）",
+	"浮窗复用详情页同一套紧凑内容（variant rail，不重复实现）",
 	/floats\.map\(\(f\) => h\(FloatCard/.test(src) && (src.match(/variant: "rail"/g) ?? []).length >= 2
 );
 // 基金页根节点如果不带类名、CSS 也不给基准字号，未显式设字号的文字（基金名等）
@@ -276,7 +279,24 @@ check(
 		/\.lkb_body\{[^}]*min-height:0/.test(stylesSrc) && /\.lkb-fundBody\{[^}]*min-height:0/.test(stylesSrc)
 	);
 	// 右栏宽度要有界：太窄挤爆内容、太宽挤扁列表
-	check("右栏宽度有界（clamp(320px,36%,440px)）", /\.lkb-rail\{[^}]*width:clamp\(320px,36%,440px\)/.test(stylesSrc));
+	// 钉按钮不能推到最右：宿主在主区域右上角有常驻控件，贴右会被它盖住点不到
+// （实测 elementFromPoint 命中的是宿主的 svg，不是按钮）。
+check(
+	"详情页面包屑的钉浮窗按钮不贴右端（宿主右上角控件会遮挡）",
+	/\.lkb-crumb \.lkb-pinBtn\{[^}]*margin-left:2px/.test(stylesSrc) && !/\.lkb-crumb \.lkb-pinBtn\{[^}]*margin-left:auto/.test(stylesSrc)
+);
+// 钉按钮必须把当前标的显式回传：pinFloat 已不读闭包 selected，写成
+// onClick: onPin 会把 click 事件当标的塞进浮窗（浮窗 code 变成 undefined）。
+check(
+	"钉浮窗按钮把当前标的回传（onPin(sel)，不是裸 onPin）",
+	src.includes("onClick: () => onPin(sel)") && !/onClick: onPin[,\n]/.test(src)
+);
+// 点行进详情后列表行被卸载，mouseleave 不一定补发：必须主动收掉悬停预览，
+// 否则预览卡会盖在详情页面包屑上（看起来像"点了没反应"）。
+check(
+	"进详情前主动收掉悬停预览（openStock / openFund 各一次）",
+	(src.match(/hidePreview\(true\)/g) ?? []).length >= 2
+);
 	// 周期按钮 13 个档位，必须不截断文字 —— 否则标题一长就挤成 "分\n时"。
 	check("周期按钮文字不截断（white-space:nowrap）", /\.lkb-period\{[^}]*white-space:nowrap/.test(stylesSrc));
 }

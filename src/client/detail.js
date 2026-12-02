@@ -423,17 +423,17 @@ const PERIODS_RAIL = ["today", "day", "week", "month", "m30", "m5"];
 const PERIODS_PREVIEW = ["today", "day"];
 const PERIOD_LABELS = { today: "分时", m5day: "五日", day: "日K", week: "周K", month: "月K", quarter: "季K", year: "年K", m120: "120分", m60: "60分", m30: "30分", m15: "15分", m5: "5分", m1: "1分" };
 
-/** 个股详情**内容**（右栏紧凑版 / 钻取子页完整版共用）。
+/** 个股详情**内容**（浮窗紧凑版 / 整页详情共用）。
  *
  * 弹窗时代的 StockDetailWindow 已随「弹窗 → 页面」迁移退役：窗口壳（.lkb-win、
  * 拖拽、双击居中、✕ 关闭、z 序）全部删除，这里只保留数据与内容。
- *   - variant="rail"：右栏紧凑版 —— 隐藏资金流/F10 大区（那是「打开完整详情」的
- *     内容），周期行收敛为 6 档（与雪球右栏同款），附加持仓卡；
- *   - variant="page"：钻取子页完整版 —— 13 档周期 + 资金流 + F10，什么都不删。
- * 操作行（加自选 / 价格预警 / ⤢ 打开完整详情）由本组件渲染：自选开关的
- * watching 是它的内部状态，窗口壳时代挂在窗头，页面化后就地安家。
+ *   - variant="page"：整页详情（点行直达）—— 13 档周期 + 资金流 + F10，什么都不删；
+ *   - variant="rail"：浮窗紧凑版 —— 隐藏资金流/F10 大区（浮窗只做并排看价），
+ *     周期行收敛为 6 档（与雪球右栏同款），附加持仓卡。
+ * 操作行（加自选 / 价格预警）由本组件渲染：自选开关的 watching 是它的内部
+ * 状态，窗口壳时代挂在窗头，页面化后就地安家。
  */
-export function StockDetailContent({ code, name, isIndex, onWatched, onDrill, variant = "page" }) {
+export function StockDetailContent({ code, name, isIndex, onWatched, variant = "page" }) {
 	const [q, setQ] = useState(null);
 	const [klines, setKlines] = useState([]);
 	const [minute, setMinute] = useState(null);
@@ -515,7 +515,7 @@ export function StockDetailContent({ code, name, isIndex, onWatched, onDrill, va
 		};
 	}, [code, period]);
 	useEffect(() => {
-		// 右栏紧凑版与悬停预览都不渲染资金流/F10（那是「打开完整详情」的内容），
+		// 浮窗紧凑版与悬停预览都不渲染资金流/F10（那是整页详情的内容），
 		// 也就不该为它们发请求——预览尤其要轻，鼠标扫过不该打一串上游。
 		if (variant !== "page") return;
 		let alive = true;
@@ -612,16 +612,15 @@ export function StockDetailContent({ code, name, isIndex, onWatched, onDrill, va
 		);
 	};
 	const item = (label, value, cls) => h("div", { className: "lkb-qItem" }, h("div", { className: "lkb-qLabel" }, label), h("div", { className: "lkb-qValue " + (cls ?? "") }, value));
-	// 操作行（原窗头按钮的去处）：自选开关 + 价格预警 + 右栏专属的「打开完整详情」。
-	// 页面版放内容顶部（紧贴子页面包屑），右栏版放内容底部（对应设计稿的操作条）。
+	// 操作行（原窗头按钮的去处）：自选开关 + 价格预警。详情页放内容顶部
+	// （紧贴面包屑），浮窗紧凑版放内容底部（对应设计稿的操作条）。
 	const actionsRow = h(
 		"div",
 		{ className: "lkb-detailActions" },
 		isIndex
 			? h("span", { className: "lkb-mktTag", title: "指数不可交易" }, "指数 · 不可交易")
 			: h("button", { className: "lkb-btnGhost", onClick: toggleWatch }, watching ? "★ 已自选" : "☆ 加自选"),
-		isIndex ? null : h("button", { className: "lkb-btnGhost", "data-active": alertOpen ? "true" : "false", onClick: () => setAlertOpen((v) => !v) }, "🔔 价格预警"),
-		onDrill ? h("button", { className: "lkb-btnPrimary", onClick: onDrill }, "⤢ 打开完整详情") : null
+		isIndex ? null : h("button", { className: "lkb-btnGhost", "data-active": alertOpen ? "true" : "false", onClick: () => setAlertOpen((v) => !v) }, "🔔 价格预警")
 	);
 	const mkt = cnMarket(String(code ?? "").slice(0, 2).toUpperCase());
 	// 三档变体：page=钻取子页（全量）/ rail=右栏（含持仓卡与操作行）/ preview=悬停预览（最轻）

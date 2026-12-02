@@ -3,6 +3,30 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.26.6] - 2026-12-02
+
+一次交互收敛：**点一下就看全**。用户的原话是「当点击的时候，直接进入具体详情页，而不是只在最右侧展示部分，取消当前单击后右侧展示」。
+
+### Changed
+
+- **点行直接进入整页详情，右侧详情栏退役**：原来点一行先在右栏（`DetailRail`）联动出半个详情——报价 + 分时 + 日K，想看资金流和 F10 还得再点一次「⤢ 打开完整详情」才进子页，等于两次点击才看全，而右栏又占掉列表 36% 的宽度。现在 `openStock` / `openFund` 直接 `setDrill(...)` 进 `SubDetail`，一次点击就是完整详情页，「‹ 返回」或 ESC 回列表。
+- **「钉为浮窗」从右栏头部移到详情页面包屑右侧**（⧉ 按钮）：这个能力（多只并排对比、可拖拽）本身与右栏无关，右栏走了就跟着搬到详情页，行为不变。
+- **删除 `DetailRail` 组件与 `.lkb-rail` / `.lkb-split` 全部样式**，包括三档断点里的右栏宽度、窄屏覆盖式抽屉、深色主题的右栏底色。窄屏不再需要为抽屉让路，宽度全部给详情页正文。
+- **`StockDetailContent` / `FundDetailContent` 去掉 `onDrill` 参数与「⤢ 打开完整详情」按钮**：整页详情本身就是完整详情，这个按钮已无去处。`variant: "rail"` 仍保留给浮窗紧凑版使用（浮窗是只读小卡，与详情页同一套内容但排版不同）。
+
+### Fixed
+
+- **点行进详情后悬停预览卡不消失，盖住详情页**：列表行被整块卸载后 `mouseleave` 不一定补发，预览卡（380ms 延迟出的那张）会留在原地压在面包屑上，看起来像「点了没反应」。现在 `openStock` / `openFund` 进详情前先 `hidePreview(true)` 主动收掉。
+- **详情页面包屑的「钉为浮窗」按钮点不到**：按钮原本用 `margin-left:auto` 推到最右，正好落在宿主主区域右上角常驻控件的下面（实测 `elementFromPoint` 命中的是宿主的 svg，不是按钮）。现在改为紧跟市场标签（`margin-left:2px`），留出安全距离。
+- **「钉为浮窗」点了没反应**：`pinFloat` 改成由调用方传标的之后，面包屑里仍写着 `onClick: onPin`——click 事件被当成标的塞进浮窗，`code` 变成 `undefined`。改为 `onClick: () => onPin(sel)`，并加测试守卫。
+
+### Tests
+
+- `client-bundle-test.mjs` 的三条右栏契约改写为「右栏已退役」守卫：产物里不得再出现 `DetailRail` / `.lkb-rail` / `.lkb-split` / `selected === null`，且 `SubDetail` 必须由 `setDrill({ kind: "stock" ... })` 直接驱动；窄屏断点检查从「右栏变抽屉」改成「没有右栏残留」。
+- 新增两条回归守卫（本轮实测踩出来的两个真 bug）：钉按钮必须回传标的（`onClick: () => onPin(sel)`，且不得出现裸 `onClick: onPin`）、进详情前必须主动收掉悬停预览（`hidePreview(true)` 至少 2 处）。
+- `p2-silent-fixes-test.mjs` 的 ESC 层级从两层（先退子页再收右栏）改为单层：`escTarget({ drill: true })` → `"drill"`，`escTarget({ drill: false })` → `null`。
+- 26 个套件全部通过。
+
 ## [0.26.5] - 2026-11-30
 
 一次「跟同花顺对不上」的口径追查。用户拿着同花顺 A股市场页的截图说涨跌家数和板数都不一致，一路查下去发现根子在数据源本身：**东财的涨跌分布与涨停池都不含 ST**，靠它们算永远差一两百家，只能换源自己数。
