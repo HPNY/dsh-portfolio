@@ -1,7 +1,7 @@
 // 持仓看板 dsh-portfolio — 客户端 bundle 源码：自选页（持仓 + 预警 + 导入导出）
 // 由 build.mjs 打包进 lib/client.js（npm run build）；不要手改产物。
 import { createRoot, h, useCallback, useEffect, useRef, useState } from "./react.js";
-import { API, api, describeError, fmt, fmtAmount, fmtPct, fmtSign, lkbConfirm, notifyFailure, onToast, openOnRow, pushToast, ToastStack, trend, useTradingInterval } from "./core.js";
+import { API, api, describeError, fmt, fmtAmount, fmtPct, fmtPrice, fmtSign, lkbConfirm, notifyFailure, onToast, openOnRow, pushToast, ToastStack, trend, useTradingInterval } from "./core.js";
 import { rowHover } from "./hover-preview.js";
 import { SortableTh, useTableSort } from "./table-sort.js";
 import { mergeSubsetOrder } from "./table-sort-core.js";
@@ -148,8 +148,9 @@ const ALERT_KIND_LABELS = { above: "价格涨到", below: "价格跌破", pctUp:
 
 /** 预警条件的中文摘要；导出供个股详情右栏的持仓卡复用。 */
 export function alertLabel(a) {
-	if (a.kind === "above") return `价格涨到 ${fmt(a.price)}`;
-	if (a.kind === "below") return `价格跌破 ${fmt(a.price)}`;
+	// 目标价按标的类型保留小数位：ETF 三位，股票两位（见 core.js 的 priceDigits）。
+	if (a.kind === "above") return `价格涨到 ${fmtPrice(a.price, a.code)}`;
+	if (a.kind === "below") return `价格跌破 ${fmtPrice(a.price, a.code)}`;
 	if (a.kind === "pctUp") return `涨幅达到 ${fmt(a.pct)}%`;
 	return `跌幅达到 ${fmt(a.pct)}%`;
 }
@@ -316,8 +317,8 @@ export function AlertWatcher({ push }) {
 						// 主动删它，重复弹一条"删除失败"只会干扰；预警本身已经
 						// 通知过了）。
 						api(API.alerts + "/remove", { method: "POST", body: { id: alert.id } }).catch(() => {});
-						notify(`🔔 ${alertLabel(alert)} —— ${alert.name}(${alert.code}) 现价 ${fmt(quote.price)} / ${fmtPct(quote.changePct)}`);
-						notifyDesktop(`价格预警：${alert.name}`, `${alertLabel(alert)} · 现价 ${fmt(quote.price)}`);
+						notify(`🔔 ${alertLabel(alert)} —— ${alert.name}(${alert.code}) 现价 ${fmtPrice(quote.price, alert.code)} / ${fmtPct(quote.changePct)}`);
+						notifyDesktop(`价格预警：${alert.name}`, `${alertLabel(alert)} · 现价 ${fmtPrice(quote.price, alert.code)}`);
 					}
 					beep();
 					alertsRef.current = alertsRef.current.filter((a) => !fired.some((f) => f.alert.id === a.id));
@@ -679,7 +680,7 @@ export function WatchlistTab({ onOpen, bump }) {
 							"data-dragover": table.overIndex === rowIndex ? "true" : void 0,
 						},
 						h("td", null, h("span", { className: "lkb-name" }, q?.name || it.name), h("span", { className: "lkb-code" }, it.code)),
-						h("td", { className: trend(q?.change) }, fmt(q?.price)),
+						h("td", { className: trend(q?.change) }, fmtPrice(q?.price, it.code)),
 						h("td", { className: trend(q?.change) }, fmtPct(q?.changePct)),
 						h(
 							"td",
@@ -698,9 +699,9 @@ export function WatchlistTab({ onOpen, bump }) {
 								? "—"
 								: h("span", null, fmtSign(pl), " ", h("span", { className: "lkb-code" }, fmtPct(plPct)))
 						),
-						h("td", null, fmt(q?.prevClose)),
-						h("td", null, fmt(q?.open)),
-						h("td", null, fmt(q?.high), " / ", fmt(q?.low)),
+						h("td", null, fmtPrice(q?.prevClose, it.code)),
+						h("td", null, fmtPrice(q?.open, it.code)),
+						h("td", null, fmtPrice(q?.high, it.code), " / ", fmtPrice(q?.low, it.code)),
 						h("td", null, q?.amount === null || q?.amount === void 0 ? "—" : fmtAmount((q.amount ?? 0) * 10000)),
 						h("td", null, q?.turnoverRate === null || q?.turnoverRate === void 0 ? "—" : fmt(q?.turnoverRate) + "%"),
 						h(

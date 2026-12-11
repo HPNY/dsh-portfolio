@@ -1,7 +1,7 @@
 // 持仓看板 dsh-portfolio — 客户端 bundle 源码：个股详情内容（K线/分时/资金流/F10 + 右栏持仓卡）
 // 由 build.mjs 打包进 lib/client.js（npm run build）；不要手改产物。
 import { h, useEffect, useRef, useState } from "./react.js";
-import { API, api, cnMarket, describeError, fmt, fmtAmount, fmtPct, fmtSign, fmtTime, fmtVol, fmtYi, notifyFailure, trend, useTradingInterval } from "./core.js";
+import { API, api, cnMarket, describeError, fmt, fmtAmount, fmtPct, fmtPrice, fmtPriceSign, fmtSign, fmtTime, fmtVol, fmtYi, notifyFailure, trend, useTradingInterval } from "./core.js";
 import { AlertForm, alertLabel, PositionCell } from "./watchlist-tab.js";
 
 const UP_COLOR = "#e03131";
@@ -153,7 +153,7 @@ export function klineStyleIcon(hollow) {
 }
 
 // 日K/周K/月K + 均线 + 成交量 + 右侧价格轴。
-function KlineChart({ klines, period }) {
+function KlineChart({ klines, period, code }) {
 	const [hover, setHover] = useState(null);
 	const kwrapRef = useRef(null);
 	// 图面横拖平移：按下记录起点与当时的右端索引，拖动超过 3px 才认，避免和悬停打架。
@@ -339,7 +339,7 @@ function KlineChart({ klines, period }) {
 				onClick: () => toggleMa(mi)
 			},
 			h("span", { className: "lkb-klegName" }, "MA" + d.n),
-			h("b", null, v === null || v === void 0 ? "—" : fmt(v))
+			h("b", null, v === null || v === void 0 ? "—" : fmtPrice(v, code))
 		);
 	});
 	return h(
@@ -485,7 +485,7 @@ function KlineChart({ klines, period }) {
 				"div",
 				{ className: "lkb-maxis" },
 				axisTicks.map(
-					(t, ti) => h("span", { key: "l" + ti, className: "lkb-maxL", style: { top: Math.max(10, Math.min(PRICE_H - 2, t.y)) } }, fmt(t.value))
+					(t, ti) => h("span", { key: "l" + ti, className: "lkb-maxL", style: { top: Math.max(10, Math.min(PRICE_H - 2, t.y)) } }, fmtPrice(t.value, code))
 				)
 			),
 			hover === null ? null : h(
@@ -493,23 +493,23 @@ function KlineChart({ klines, period }) {
 				{ className: "lkb-kTip", style: { left: tipLeft, top: tipTop } },
 				h("div", { className: "tipDate" }, klineDateLabel(hb.date, period)),
 				h("span", null, "开"),
-				h("b", null, fmt(hb.open)),
+				h("b", null, fmtPrice(hb.open, code)),
 				h("span", null, "高"),
-				h("b", null, fmt(hb.high)),
+				h("b", null, fmtPrice(hb.high, code)),
 				h("span", null, "低"),
-				h("b", null, fmt(hb.low)),
+				h("b", null, fmtPrice(hb.low, code)),
 				h("span", null, "收"),
-				h("b", { className: trend(hPct) }, fmt(hb.close), " ", fmtPct(hPct)),
+				h("b", { className: trend(hPct) }, fmtPrice(hb.close, code), " ", fmtPct(hPct)),
 				h("span", null, "量"),
 				h("b", null, fmtVol(hb.volume)),
 				mas.flatMap((series, mi) => maOn[mi] ? [
 					h("span", { className: "ma" + MA_DEFS[mi].n, key: "m" + MA_DEFS[mi].n }, `MA${MA_DEFS[mi].n}`),
-					h("b", { key: "v" + MA_DEFS[mi].n, className: "ma" + MA_DEFS[mi].n }, series[hIdx] === null || series[hIdx] === void 0 ? "—" : fmt(series[hIdx]))
+					h("b", { key: "v" + MA_DEFS[mi].n, className: "ma" + MA_DEFS[mi].n }, series[hIdx] === null || series[hIdx] === void 0 ? "—" : fmtPrice(series[hIdx], code))
 				] : []),
 				h("span", { className: "srRes" }, "压力位"),
-				h("b", { className: "srRes" }, fmt(sr.res)),
+				h("b", { className: "srRes" }, fmtPrice(sr.res, code)),
 				h("span", { className: "srSup" }, "支撑位"),
-				h("b", { className: "srSup" }, fmt(sr.sup))
+				h("b", { className: "srSup" }, fmtPrice(sr.sup, code))
 			),
 			h(
 				"div",
@@ -662,7 +662,7 @@ export function fiveDaySpansYear(days) {
 	return false;
 }
 
-function MinuteChart({ points, prevClose, date }) {
+function MinuteChart({ points, prevClose, date, code }) {
 	const [hover, setHover] = useState(null);
 	const kwrapRef = useRef(null);
 	const W = 900;
@@ -773,7 +773,7 @@ function MinuteChart({ points, prevClose, date }) {
 				"div",
 				{ className: "lkb-maxis" },
 				yTicks.map(
-					(t, ti) => h("span", { key: "l" + ti, className: "lkb-maxL", style: { top: Math.max(10, Math.min(PRICE_H - 2, py(t))) } }, fmt(t)),
+					(t, ti) => h("span", { key: "l" + ti, className: "lkb-maxL", style: { top: Math.max(10, Math.min(PRICE_H - 2, py(t))) } }, fmtPrice(t, code)),
 				),
 				prevClose > 0 ? yTicks.map(
 					(t, ti) => h("span", { key: "r" + ti, className: "lkb-maxR " + trend(pctAt(t)), style: { top: Math.max(10, Math.min(PRICE_H - 2, py(t))) } }, fmtPct(pctAt(t)))
@@ -784,9 +784,9 @@ function MinuteChart({ points, prevClose, date }) {
 				{ className: "lkb-kTip", style: { left: tipLeft, top: tipTop } },
 				h("div", { className: "tipDate" }, `${minuteDateLabel(date)} ${fmtT(hb.time)}`),
 				h("span", null, "价"),
-				h("b", { className: trend(hPct) }, fmt(hb.price)),
+				h("b", { className: trend(hPct) }, fmtPrice(hb.price, code)),
 				h("span", null, "均"),
-				h("b", { style: { color: "#f08c00" } }, fmt(avg[hi])),
+				h("b", { style: { color: "#f08c00" } }, fmtPrice(avg[hi], code)),
 				h("span", null, "幅"),
 				h("b", { className: trend(hPct) }, fmtPct(hPct)),
 				h("span", null, "量"),
@@ -814,7 +814,7 @@ function MinuteChart({ points, prevClose, date }) {
 /** 五日分时图（对齐雪球的「五日」档）：5 个交易日的逐分钟走势首尾相接成一条连续
  *  折线，日与日之间用虚线分隔；右轴不是「相对昨收的涨跌幅」，而是以窗口前一交易日
  *  收盘价为 0%、上下等幅的对称百分比（雪球实测就是这样：ref*(1±r) 正好是上下界）。 */
-function FiveDayChart({ data }) {
+function FiveDayChart({ data, code }) {
 	const [hover, setHover] = useState(null);
 	const kwrapRef = useRef(null);
 	const W = 900;
@@ -901,7 +901,7 @@ function FiveDayChart({ data }) {
 			h(
 				"div",
 				{ className: "lkb-maxis" },
-				yTicks.map((t, ti) => h("span", { key: "l" + ti, className: "lkb-maxL", style: { top: Math.max(10, Math.min(PRICE_H - 2, py(t))) } }, fmt(t))),
+				yTicks.map((t, ti) => h("span", { key: "l" + ti, className: "lkb-maxL", style: { top: Math.max(10, Math.min(PRICE_H - 2, py(t))) } }, fmtPrice(t, code))),
 				base > 0 ? yTicks.map((t, ti) => h("span", { key: "r" + ti, className: "lkb-maxR " + trend(pctAt(t)), style: { top: Math.max(10, Math.min(PRICE_H - 2, py(t))) } }, fmtPct(pctAt(t)))) : null
 			),
 			hover === null ? null : h(
@@ -910,7 +910,7 @@ function FiveDayChart({ data }) {
 				// 五日窗口跨年很常见（12-31 → 01-02），提示卡一律带年份，避免「12-31」到底哪年。
 				h("div", { className: "tipDate" }, `${fiveDayDateLabel(hb.date, true)} ${fmtT(hb.time)}`),
 				h("span", null, "价"),
-				h("b", { className: trend(hPct) }, fmt(hb.price)),
+				h("b", { className: trend(hPct) }, fmtPrice(hb.price, code)),
 				h("span", null, "幅"),
 				h("b", { className: trend(hPct) }, fmtPct(hPct)),
 				h("span", null, "量"),
@@ -1238,23 +1238,23 @@ export function StockDetailContent({ code, name, isIndex, onWatched, variant = "
 				h(
 					"div",
 					{ className: "lkb-heroMain" },
-					h("div", { className: "lkb-heroPrice " + trend(q?.change) }, fmt(q?.price)),
+					h("div", { className: "lkb-heroPrice " + trend(q?.change) }, fmtPrice(q?.price, code)),
 					h(
 						"div",
 						{ className: "lkb-heroSub " + trend(q?.change) },
-						h("span", null, fmtSign(q?.change)),
+						h("span", null, fmtPriceSign(q?.change, code)),
 						h("span", null, fmtPct(q?.changePct))
 					),
 					q?.time ? h("div", { className: "lkb-heroMeta" }, "更新 ", fmtTime(q.time)) : null,
-					isIndex ? null : h("div", { className: "lkb-heroMeta" }, `涨停 ${fmt(q?.limitUp)} · 跌停 ${fmt(q?.limitDown)}`)
+					isIndex ? null : h("div", { className: "lkb-heroMeta" }, `涨停 ${fmtPrice(q?.limitUp, code)} · 跌停 ${fmtPrice(q?.limitDown, code)}`)
 				),
 				h(
 					"div",
 					{ className: "lkb-heroGrid" },
-					item("今开", fmt(q?.open)),
-					item("昨收", fmt(q?.prevClose)),
-					item("最高", fmt(q?.high), "lkb-up"),
-					item("最低", fmt(q?.low), "lkb-down"),
+					item("今开", fmtPrice(q?.open, code)),
+					item("昨收", fmtPrice(q?.prevClose, code)),
+					item("最高", fmtPrice(q?.high, code), "lkb-up"),
+					item("最低", fmtPrice(q?.low, code), "lkb-down"),
 					item("成交量", q?.volume === null || q?.volume === void 0 ? "—" : fmtVol(q.volume)),
 					item("成交额", q?.amount === null || q?.amount === void 0 ? "—" : fmtAmount((q?.amount ?? 0) * 1e4)),
 					item("换手率", q?.turnoverRate === null || q?.turnoverRate === void 0 ? "—" : fmt(q?.turnoverRate) + "%"),
@@ -1282,7 +1282,7 @@ export function StockDetailContent({ code, name, isIndex, onWatched, variant = "
 					)
 				),
 				kError === "" ? null : h("div", { className: "lkb-error" }, kError),
-				period === "today" ? h(MinuteChart, { points: minute?.points, prevClose: q?.prevClose, date: minute?.date }) : period === "m5day" ? h(FiveDayChart, { data: fiveDay }) : h(KlineChart, { klines, period, key: period })
+				period === "today" ? h(MinuteChart, { points: minute?.points, prevClose: q?.prevClose, date: minute?.date, code }) : period === "m5day" ? h(FiveDayChart, { data: fiveDay, code }) : h(KlineChart, { klines, period, code, key: period })
 			),
 			// 右栏紧凑版的尾部：持仓卡 → 预警表单（按需）→ 操作行（对应设计稿底部操作条）。
 			isRail ? posCard() : null,

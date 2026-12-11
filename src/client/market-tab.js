@@ -1,7 +1,7 @@
 // 持仓看板 dsh-portfolio — 客户端 bundle 源码：行情页（搜索 + 榜单 + 板块 + 龙虎榜）
 // 由 build.mjs 打包进 lib/client.js（npm run build）；不要手改产物。
 import { h, useCallback, useEffect, useRef, useState } from "./react.js";
-import { API, api, cnMarket, describeError, fmt, fmtAmount, fmtPct, fmtSign, fmtYi, isWatched, openOnRow, trend, useTradingInterval } from "./core.js";
+import { API, api, cnMarket, describeError, fmt, fmtAmount, fmtPct, fmtPrice, fmtPriceSign, fmtSign, fmtYi, isWatched, openOnRow, trend, useTradingInterval } from "./core.js";
 import { rowHover } from "./hover-preview.js";
 import { StarButton } from "./star.js";
 
@@ -107,7 +107,7 @@ function SearchResultsCard({ hits, loading, error, source, kw, watchSet, onOpen,
 								// nothing rather than "— —" placeholder dashes.
 								s.price === null || s.price === void 0
 									? null
-									: h("span", { className: "lkb-srPrice" }, fmt(s.price)),
+									: h("span", { className: "lkb-srPrice" }, fmtPrice(s.price, s.code)),
 								s.changePct === null || s.changePct === void 0 || !Number.isFinite(Number(s.changePct))
 									? null
 									: h("span", { className: "lkb-srPct" }, fmtPct(s.changePct))
@@ -505,9 +505,9 @@ export function MarketTab({ onOpen, onOpenFund, watchCodes }) {
 								{ key: r.symbol, style: { animationDelay: Math.min(i * 12, 240) + "ms" }, onClick: (e) => openOnRow(e, onOpen, r.code, r.name), ...rowHover({ code: r.code, name: r.name }) },
 								h("td", null, h("span", { className: "lkb-rankNum", "data-medal": i < 3 ? String(i + 1) : void 0 }, String((page - 1) * pageSize + i + 1))),
 								h("td", null, h("span", { className: "lkb-name" }, r.name), h("span", { className: "lkb-code" }, r.code)),
-								h("td", null, fmt(r.price)),
+								h("td", null, fmtPrice(r.price, r.code)),
 								h("td", null, h("span", { className: "lkb-pct " + trend(r.changePct) }, fmtPct(r.changePct))),
-								h("td", { className: trend(r.change) }, fmtSign(r.change)),
+								h("td", { className: trend(r.change) }, fmtPriceSign(r.change, r.code)),
 								h("td", null, fmtAmount(r.amount === null || r.amount === void 0 ? null : r.amount * 10000)),
 								h("td", { className: trend(r.netflow) }, fmtYi(r.netflow)),
 								h("td", null, r.turnoverRate === null ? "—" : fmt(r.turnoverRate) + "%"),
@@ -579,7 +579,7 @@ export function MarketTab({ onOpen, onOpenFund, watchCodes }) {
 												"tr",
 												{ key: r.code + r.reason, style: { animationDelay: Math.min(i * 12, 240) + "ms" }, onClick: (e) => openOnRow(e, onOpen, r.code, r.name) },
 												h("td", null, h("span", { className: "lkb-name" }, r.name), h("span", { className: "lkb-code" }, r.code)),
-												h("td", null, fmt(r.close)),
+												h("td", null, fmtPrice(r.close, r.code)),
 												h("td", null, h("span", { className: "lkb-pct " + trend(r.changePct) }, fmtPct(r.changePct))),
 												h("td", { className: trend(r.netAmt) }, fmtYi(r.netAmt)),
 												h("td", { className: "lkb-code" }, r.reason)

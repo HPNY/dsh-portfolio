@@ -86,7 +86,7 @@ console.log("== ④ 平移步长 ==");
 
 console.log("== ⑤ 渲染接线 ==");
 {
-	assert.match(detailSrc, /function KlineChart\(\{ klines, period \}\)/, "KlineChart 要拿到 period");
+	assert.match(detailSrc, /function KlineChart\(\{ klines, period, code \}\)/, "KlineChart 要拿到 period 与 code（价格小数位按标的定）");
 	assert.match(detailSrc, /const win = klineWindow\(span, end, n\)/, "渲染前先算窗口");
 	assert.match(detailSrc, /const view = klines\.slice\(win\.start, win\.end \+ 1\)/, "只画窗口内那一截");
 	assert.match(detailSrc, /const step = plotW \/ count/, "步长按窗口根数算");
@@ -102,7 +102,8 @@ console.log("== ⑤ 渲染接线 ==");
 	assert.match(detailSrc, /setSpan\(klineDefaultSpan\(period\)\); setEnd\(null\);/, "复位按钮回到默认区间");
 	assert.match(detailSrc, /setEnd\(next >= n - 1 \? null : next\)/, "平移回最新端要恢复跟随");
 	assert.match(detailSrc, /const kCount = \/\^m\\d\+\$\/\.test\(period\) \? 320 : 300/, "多拉一些历史供平移");
-	assert.match(detailSrc, /h\(KlineChart, \{ klines, period, key: period \}\)/, "换周期重挂以复位窗口");
+	assert.match(detailSrc, /h\(KlineChart, \{ klines, period, code, key: period \}\)/, "换周期重挂以复位窗口");
+	assert.ok(/fmtPrice\(t\.value, code\)/.test(detailSrc), "价格轴按标的保留小数位");
 }
 
 console.log("== ⑥ 均线图例开关 ==");

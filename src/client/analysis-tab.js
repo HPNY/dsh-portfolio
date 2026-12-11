@@ -4,7 +4,7 @@
 // 模型配置已拆到「全局设置」（面板头部 ⚙️ → settings.js，走 core.js 的全局单例），
 // 本页只负责选股 + 调服务端分析。未配置时把「开始分析」换成「去配置模型」入口。
 import { h, useCallback, useEffect, useRef, useState } from "./react.js";
-import { API, api, describeError, fmt, fmtPct, lkbConfirm, normCode, trend } from "./core.js";
+import { API, api, describeError, fmt, fmtPct, fmtPrice, lkbConfirm, normCode, trend } from "./core.js";
 
 /** 搜索去抖：用户停下 350ms 后才发请求，避免每敲一个键都打一次上游。 */
 const SEARCH_DEBOUNCE_MS = 350;
@@ -505,7 +505,7 @@ export function AnalysisTab({ onOpen, configured, onOpenSettings }) {
 		if (body.length === 0) return;
 		const head = [`【${anMeta?.name ?? picked?.name ?? ""} ${picked?.code ?? ""}】`.trim()];
 		const line = [];
-		if (Number.isFinite(picked?.price)) line.push(`现价 ${fmt(picked.price)}`);
+		if (Number.isFinite(picked?.price)) line.push(`现价 ${fmtPrice(picked.price, picked.code)}`);
 		if (Number.isFinite(picked?.changePct)) line.push(fmtPct(picked.changePct));
 		if (line.length > 0) head.push(line.join(" "));
 		const tail = [];
@@ -572,7 +572,7 @@ export function AnalysisTab({ onOpen, configured, onOpenSettings }) {
 								{ key: s.code, className: "lkb-anHit", onClick: () => pick(s) },
 								h("span", { className: "lkb-name", style: { flex: 1 } }, s.name),
 								h("span", { className: "lkb-code" }, s.code),
-								h("span", { className: "lkb-anPct " + trend(s.changePct) }, s.price === null || s.price === void 0 ? "—" : fmt(s.price)),
+								h("span", { className: "lkb-anPct " + trend(s.changePct) }, s.price === null || s.price === void 0 ? "—" : fmtPrice(s.price, s.code)),
 								h("span", { className: "lkb-anPct " + trend(s.changePct) }, s.changePct === null || s.changePct === void 0 ? "—" : fmtPct(s.changePct))
 							)
 						)
@@ -587,7 +587,7 @@ export function AnalysisTab({ onOpen, configured, onOpenSettings }) {
 					h("span", { className: "lkb-name" }, picked.name),
 					h("span", { className: "lkb-code" }, picked.code),
 					picked.price !== null && picked.price !== void 0
-						? h("span", { className: "lkb-anPct " + trend(picked.changePct) }, fmt(picked.price))
+						? h("span", { className: "lkb-anPct " + trend(picked.changePct) }, fmtPrice(picked.price, picked.code))
 						: null,
 					picked.changePct !== null && picked.changePct !== void 0
 						? h("span", { className: "lkb-anPct " + trend(picked.changePct) }, fmtPct(picked.changePct))

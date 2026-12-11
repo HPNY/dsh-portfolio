@@ -47,7 +47,7 @@ console.log("== ① 客户端走专用路由，不再用 m5day 拉 K 线 ==");
 {
 	assert.match(coreSrc, /fiveDay: "\/api\/leekbox\/fiveday"/, "API 常量要加 fiveDay");
 	assert.match(detailSrc, /period === "m5day"[\s\S]{0,200}API\.fiveDay/, "五日档要请求 fiveday 路由");
-	assert.match(detailSrc, /h\(FiveDayChart, \{ data: fiveDay \}\)/, "五日档要渲染 FiveDayChart");
+	assert.match(detailSrc, /h\(FiveDayChart, \{ data: fiveDay, code \}\)/, "五日档要渲染 FiveDayChart");
 	assert.match(detailSrc, /period === "m5day" \? "五日分时"/, "图标题要写「五日分时」");
 	assert.ok(!/period === "m5day" \? 1300/.test(detailSrc), "不应再按 m5day 拉 1300 根 K 线");
 }

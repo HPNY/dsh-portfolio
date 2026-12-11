@@ -47,6 +47,7 @@
 
 - **面向 A 股**：沪深京 A 股、ETF / 场内基金、可转债、LOF；不含港股、美股、期货。
 - **行情实时**：交易时段内按页签 15~60 秒自动刷新（自选 15s、大盘/基金 30s、情绪/快讯 60s；盘中详情报价 10s、分时 20s），非交易时段不发请求（见[交易时段与交易日历](#交易时段与交易日历)）。
+- **价格小数位跟着标的走**：ETF / LOF / REIT / 可转债 / 国债 / 逆回购 / 货币 ETF / 沪 B 股的报价是**三位小数**（`510300` 4.100、`159915` 2.361、`113050` 144.967），普通 A 股、科创板、北交所、指数、深 B 股是两位。全站（详情页大字与三张图、自选、市场、选股、分析、指数）的价格都按标的选择小数位，涨跌幅 / PE / PB / 换手这些**指标**仍是两位。
 - **零配置起步**：免费公开行情接口，装完就能用；只有 AI 分析需要你自己填模型密钥。
 - **纯本机**：服务端路由随 DSH 进程运行，只监听 127.0.0.1，密钥只落盘在服务端、界面只显示脱敏值。
 
@@ -235,6 +236,8 @@ ln -s "<本包路径>" "$DSH_HOME/profiles/web/node_modules/dsh-portfolio"
 #    浏览器拿到的仍是旧服务端，新路由不会存在（表现为 404/401，且写入不落盘）。
 ```
 
+`dsh plugin add github:...` 装的是**解包出来的快照拷贝**（`node_modules/dsh-portfolio` 是普通目录，`LinkType`/`Target` 为空），所以仓库后续的提交、你自己本地的 build 都不会自动进入 profile。要跟着工作副本走，就把那份目录挪走、按上面的手动方式换成 Junction / 软链——这也是本仓库开发时的做法，改完 `npm run build` 再让宿主重载一次即可，不必重装。
+
 **卸载**：`dsh plugin --profile web remove dsh-portfolio`（手动装的则删掉目录与注册行）。
 
 ## 结构
@@ -259,7 +262,7 @@ ln -s "<本包路径>" "$DSH_HOME/profiles/web/node_modules/dsh-portfolio"
 
 **客户端（`src/client/`）**
 
-- 入口与骨架：`entry.js`（slot 注册）、`panel.js`（页面骨架 / 页签 / 整页详情 / 浮窗）、`styles.js`（全部样式，含容器查询断点）、`core.js`（API 常量、请求封装、主题、通知）
+- 入口与骨架：`entry.js`（slot 注册）、`panel.js`（页面骨架 / 页签 / 整页详情 / 浮窗）、`styles.js`（全部样式，含容器查询断点）、`core.js`（API 常量、请求封装、主题、通知，以及价格小数位 `priceDigits` / `fmtPrice` — 按代码前缀决定两位还是三位，由 `price-digits-test.mjs` 单测）
 - 七个页签：`indices-tab.js`、`market-tab.js`、`watchlist-tab.js`（汇总条的市值/成本/浮动盈亏/今日参考盈亏由纯函数 `positionSummaryNums` 一次算清，昨收缺失的行不计入今日盈亏）、`screener-tab.js`、`news-tab.js`、`analysis-tab.js`、`otc-fund-tab.js`（汇总条的昨日参考盈亏直接渲染 Host 给的 `summary.fundYesterdayPnl/Pct/Date`，客户端不自己乘份额）
 - 详情与交互：`detail.js`（个股，三档变体 page/rail/preview；分时图的时隙映射 `minuteSlotIndex`、全天刻度 `MINUTE_TICKS`、过滤与差分 `minutePlotPoints` / `minuteVolumeBars` 都是纯函数，由 `minute-axis-test.mjs` 单测；五日图的跨日拼接 `fiveDaySeries`、对称百分比轴 `fiveDayAxis` 与日期口径 `fiveDayDateLabel` / `fiveDaySpansYear` 由 `five-day-test.mjs` 单测；K 线可视窗口 `klineWindow` / 缩放阶梯 `klineZoomSpan` / 平移步长 `klinePanStep` / 默认区间 `klineDefaultSpan` / 空心图标 `klineStyleIcon` / 提示卡日期 `klineDateLabel`（按周期决定带不带年份），以及均线开关 `maOn` 的状态与联动、样式热重载覆盖注入，由 `kline-window-test.mjs` 单测）、`fund-detail.js`（基金，同套变体）、`hover-preview.js`（悬停预览，延迟/宽限/单例/指针定位）、`table-sort.js` + `table-sort-core.js`（表头排序与拖拽自定义顺序）、`settings.js`（全局设置）、`sentiment.js`（情绪温度计）、`star.js`、`icon.js`
 - `react.js` — 极薄的 React 适配层（由宿主注入 React）
@@ -293,6 +296,10 @@ ln -s "<本包路径>" "$DSH_HOME/profiles/web/node_modules/dsh-portfolio"
 
 **拖拽排好的顺序为什么重进又复原了？**
 先看有没有「保存排序失败：…」的提示——有提示说明提交真的失败了（集合在别处变了、或请求没到服务端），界面会把顺序**弹回原位**，不会假装成功。没有提示却复原，多半是宿主还在跑旧的服务端代码（`lib/` 改动需要 profile 重新组合或重启进程才生效），刷新页面解决不了。另外**按列排序生效期间拖拽是停用的**，这是设计如此，不是 bug。
+
+**改了源码、也重新 build 了，为什么界面还是旧行为？**
+先确认 `$DSH_HOME/profiles/<profile>/node_modules/dsh-portfolio` 到底指向哪儿：`dsh plugin add github:...` 装进来的是一份**解包好的快照拷贝**，你改本地仓库、跑 build，profile 里那份不会跟着变。看 `Get-Item ... | Select LinkType,Target`（Windows）或 `ls -l`（macOS / Linux）：`LinkType` 为空就是拷贝，得手动改成开发用的软链接 / Junction，指向你的工作副本（见[安装细节](#安装细节)）。最简单的判据是比对两处的 banner：`Get-Content <profile>
+ode_modulesdsh-portfoliolibclient.js -TotalCount 1` 里的版本号如果停在旧版本，说明加载的根本不是你以为的那份。改完再让宿主重载一次插件（设置里关掉再打开），浏览器刷新后版本号才会变。
 
 **支持港股、美股、期货吗？**
 不支持，只做 A 股：沪深京股票、ETF / 场内基金、可转债、LOF。

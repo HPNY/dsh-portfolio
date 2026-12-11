@@ -1,7 +1,7 @@
 // 持仓看板 dsh-portfolio — 客户端 bundle 源码：选股页（评分 + 多策略交叉）
 // 由 build.mjs 打包进 lib/client.js（npm run build）；不要手改产物。
 import { h, useEffect, useRef, useState } from "./react.js";
-import { API, api, describeError, fmt, fmtPct, isWatched, openOnRow, trend } from "./core.js";
+import { API, api, describeError, fmt, fmtPct, fmtPrice, isWatched, openOnRow, trend } from "./core.js";
 import { rowHover } from "./hover-preview.js";
 import { StarButton } from "./star.js";
 
@@ -380,7 +380,7 @@ export function ScreenerTab({ onOpen, watchCodes }) {
 																{ className: "lkb-eventStock", key: s.code, onClick: (e) => openOnRow(e, onOpen, s.code, s.name), ...rowHover({ code: s.code, name: s.name }) },
 																h("span", { className: "lkb-name" }, s.name),
 																h("span", { className: "lkb-code" }, s.code),
-																h("span", { className: "lkb-eventPrice " + trend(s.changePct) }, s.price === null || s.price === void 0 ? "—" : fmt(s.price)),
+																h("span", { className: "lkb-eventPrice " + trend(s.changePct) }, s.price === null || s.price === void 0 ? "—" : fmtPrice(s.price, s.code)),
 																h("span", { className: "lkb-eventPct " + trend(s.changePct) }, s.changePct === null || s.changePct === void 0 ? "—" : fmtPct(s.changePct)),
 																h(StarButton, { code: s.code, name: s.name, on: isWatched(watchSet, s.code), confirmText: `确定将 ${s.name}（${s.code}）移出自选吗？` })
 															)
@@ -623,7 +623,7 @@ export function ScreenerTab({ onOpen, watchCodes }) {
 									mode === "multi"
 										? h("td", null, h("span", { className: "lkb-scorePill", "data-tier": (r.strategyCount ?? 0) >= 4 ? "3" : (r.strategyCount ?? 0) >= 3 ? "2" : "1" }, r.strategyCount ?? 0))
 										: h("td", null, h("span", { className: "lkb-scorePill", "data-tier": scoreTier(r.score ?? 0) }, r.score)),
-									h("td", { className: trend(r.change) }, fmt(r.price)),
+									h("td", { className: trend(r.change) }, fmtPrice(r.price, r.code)),
 									h("td", { className: trend(r.change) }, fmtPct(r.changePct)),
 									h("td", null, r.turnoverRate === null ? "—" : fmt(r.turnoverRate) + "%"),
 									h("td", null, r.volumeRatio === null ? "—" : fmt(r.volumeRatio)),

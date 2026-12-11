@@ -387,7 +387,7 @@ check(
 );
 // 自选表格的「昨收」列：表头 + 数据单元格都要在，且取的是行情的 prevClose 字段。
 // 注意详情内容里也有"昨收"，但那走的是 item(...) 助手，用 td 写法区分。
-check("自选表格有「昨收」列（行情字段 prevClose）", /label: "昨收", colKey: "prevClose"/.test(src) && src.includes('h("td", null, fmt(q?.prevClose))'));
+check("自选表格有「昨收」列（行情字段 prevClose）", /label: "昨收", colKey: "prevClose"/.test(src) && src.includes('h("td", null, fmtPrice(q?.prevClose, it.code))'));
 // 列调整：表头「盈亏百分比」简化为「盈亏」；「解套需涨」「解套进度」两列都已删除。
 // 注意 tooltip 里仍会描述"盈亏百分比"这个含义，所以只断言表头写法，不否证整个词。
 check("表头为「盈亏」（且不再有解套需涨 / 解套进度两列）", /label: "盈亏", colKey: "pl"/.test(src) && !src.includes("解套需涨") && !src.includes("解套进度"));

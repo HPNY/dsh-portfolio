@@ -1,7 +1,7 @@
 // 持仓看板 dsh-portfolio — 客户端 bundle 源码：大盘页（指数 + 情绪）
 // 由 build.mjs 打包进 lib/client.js（npm run build）；不要手改产物。
 import { h, useCallback, useEffect, useState } from "./react.js";
-import { API, api, cnMarket, describeError, fmt, fmtPct, fmtSign, marketOpenLabel, nowTime, openOnRow, trend, useTradingInterval } from "./core.js";
+import { API, api, cnMarket, describeError, fmt, fmtPct, fmtPrice, fmtPriceSign, fmtSign, marketOpenLabel, nowTime, openOnRow, trend, useTradingInterval } from "./core.js";
 import { rowHover } from "./hover-preview.js";
 import { SentimentCard } from "./sentiment.js";
 
@@ -50,19 +50,19 @@ export function IndicesTab({ onOpen }) {
 						q.name,
 						h("span", { className: "lkb-tag" }, cnMarket(q.market) + q.code.slice(2))
 					),
-					h("div", { className: "lkb-indexValue " + trend(q.change) }, fmt(q.price)),
+					h("div", { className: "lkb-indexValue " + trend(q.change) }, fmtPrice(q.price, q.code)),
 					h(
 						"div",
 						{ className: "lkb-indexChange " + trend(q.change) },
 						h("span", { className: "lkb-indexArrow" }, arrow),
 						fmtPct(q.changePct),
-						h("span", { className: "lkb-code", style: { marginLeft: 2 } }, fmtSign(q.change))
+						h("span", { className: "lkb-code", style: { marginLeft: 2 } }, fmtPriceSign(q.change, q.code))
 					),
 					h(
 						"div",
 						{ className: "lkb-indexMeta" },
-						h("span", null, `高 ${fmt(q.high)}`),
-						h("span", null, `低 ${fmt(q.low)}`),
+						h("span", null, `高 ${fmtPrice(q.high, q.code)}`),
+						h("span", null, `低 ${fmtPrice(q.low, q.code)}`),
 						h("span", null, `振幅 ${fmt(q.amplitude)}%`)
 					)
 				);

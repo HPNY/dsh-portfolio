@@ -304,6 +304,8 @@ function siblingHelpers() {
 		describeError: (e) => String(e?.message ?? e),
 		fmt: (n) => (Number.isFinite(n) ? n.toFixed(2) : "—"),
 		fmtPct: (n) => (Number.isFinite(n) ? `${n.toFixed(2)}%` : "—"),
+		// 价格按标的保留小数位（core.js 的 priceDigits）；这里命中是 A 股，两位即可。
+		fmtPrice: (n) => (Number.isFinite(n) ? n.toFixed(2) : "—"),
 		// 组件里用 normCode 过滤命中，必须是有效 A 股代码。
 		normCode: (c) => String(c ?? ""),
 		trend: () => "",
@@ -312,7 +314,7 @@ function siblingHelpers() {
 	const factory = new Function(
 		"h", "useState", "useEffect", "useRef", "useCallback",
 		"useState2", "useEffect2", "useRef2", "useCallback2",
-		"API", "api", "describeError", "fmt", "fmtPct", "lkbConfirm", "normCode", "trend",
+		"API", "api", "describeError", "fmt", "fmtPct", "fmtPrice", "lkbConfirm", "normCode", "trend",
 		"SEARCH_DEBOUNCE_MS",
 		`${cacheBlock}
 		${agoBlock}
@@ -331,7 +333,7 @@ function siblingHelpers() {
 		Comp = factory(
 			react.h, react.useState, react.useEffect, react.useRef, react.useCallback,
 			react.useState, react.useEffect, react.useRef, react.useCallback,
-			core.API, core.api, core.describeError, core.fmt, core.fmtPct, core.lkbConfirm, core.normCode, core.trend,
+			core.API, core.api, core.describeError, core.fmt, core.fmtPct, core.fmtPrice, core.lkbConfirm, core.normCode, core.trend,
 			SEARCH_DEBOUNCE_MS
 		);
 	} catch (e) {

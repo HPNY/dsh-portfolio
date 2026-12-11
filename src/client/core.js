@@ -100,6 +100,36 @@ export async function api(path, opts = {}) {
 export function fmt(n, digits = 2) {
 	return n === null || n === void 0 || !Number.isFinite(n) ? "—" : Number(n).toFixed(digits);
 }
+/** 价格小数位：ETF/LOF/REIT/可转债/国债/回购/沪B 报价三位，股票/指数/北交所两位。
+ *
+ * 上游（腾讯 qt）原值本来就带三位，是 fmt 默认的两位把它们四舍五入了。
+ * 规则按代码前缀判，与 lib/search-index.js 的 classify 口径一致：
+ * - 沪市：5xxxxx(ETF/LOF/REIT)、9xxxxx(B股)、1xxxxx(可转债)、2xxxxx(回购)、
+ *   01xxxx(国债) 都是三位；6xxxxx/688xxx/000xxx 两位。
+ * - 深市：1xxxxx(ETF/LOF/REIT/转债/国债/回购) 三位；0xxxxx/3xxxxx/399xxx、
+ *   20xxxx(B股) 两位。
+ * - 北交所 43/83/87/92 开头的六位一律两位（92 开头不要被沪市 9 规则吃掉）。
+ * 认不出的代码退回两位。 */
+export function priceDigits(code) {
+	const c = normCode(code);
+	const d = c.replace(/\D/g, "");
+	if (!/^\d{6}$/.test(d)) return 2;
+	if (c.startsWith("bj")) return 2;
+	if (/^01\d{4}$/.test(d)) return 3; // 沪市国债 019xxx / 010xxx
+	if (d.startsWith("5")) return 3;
+	if (d.startsWith("9")) return 3; // 沪 B 股 900xxx（美元报价 0.xxx）
+	if (d.startsWith("1")) return 3;
+	if (/^204\d{3}$/.test(d)) return 3; // 沪市国债逆回购 204xxx（normCode 会误判成深市，靠号码认）
+	return 2; // 深 B 股 20xxxx、指数 000xxx/399xxx、北交所、A 股
+}
+/** 按标的类型格式化价格（见 priceDigits）。涨跌幅、换手率、量比等仍用 fmt。 */
+export function fmtPrice(n, code) {
+	return fmt(n, priceDigits(code));
+}
+/** 价格类的带符号格式（涨跌额），小数位跟价格一致。 */
+export function fmtPriceSign(n, code) {
+	return fmtSign(n, priceDigits(code));
+}
 export function fmtPct(n) {
 	if (n === null || n === void 0 || !Number.isFinite(n)) return "—";
 	return (n > 0 ? "+" : "") + Number(n).toFixed(2) + "%";

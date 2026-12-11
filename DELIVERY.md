@@ -120,7 +120,7 @@
 ## 5. 上线状态（实测于 2026-11-03）
 
 插件已装入 `desktop` profile，注册为 bundle `dsh-portfolio`、行 `portfolio`
-（`enabled: true`，`installed: true`，`source: link:...\dsh-leekbox-plus` —— 目录名沿用旧名，包名已是 `dsh-portfolio`）。
+（`enabled: true`，`installed: true`，`source: link:...\dsh-portfolio` —— 目录名已于 2026-12-10 随包名一并改为 `dsh-portfolio`，此前长期沿用旧名 `dsh-leekbox-plus`）。
 
 > 交付当时注册名还是 `leekbox-plus` / `dsh-leekbox-plus`，v0.20.0 随整体更名一并改掉。
 > 现状核对（README「常见问题」与 v0.26.1 排查结论）：行 id 为 `portfolio`、
