@@ -3,6 +3,32 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.27.9] - 2026-12-28
+
+把 `.git` 本地状态纳入备份范围。**没有用户可见的功能改动**——这一版只加开发工具脚本、文档与版本号。
+
+### Added
+
+- **`scripts/git-heal.ps1`**（`npm run heal`）：一条命令修复「工作区恢复后 `git status` 报 `not a git repository`」。备份放在 `%USERPROFILE%\.dsh\git-backup\dsh-portfolio`，**刻意在工作区之外**，所以同一次恢复剥不掉它。
+  - 恢复 `HEAD` / `config`（有备份用备份，没有就按模板重建）；`index` 交给 `git reset --mixed HEAD` 从 HEAD + 工作区无损重建；再重新装 `post-commit` 钩子。
+  - `refs/heads/main` 被剥成空文件时，会依次从 `origin/main`、`upstream/main`、备份里的 `stamp.json` 找 sha 写回。
+  - 仓库健康时也会刷新备份并确保钩子在，所以可以随便跑。
+- **`post-commit` 钩子**：每次提交后自动刷新备份。`git` 忽略该钩子的退出码，绝不会拦住提交。
+- **README 常见问题**：新增「为什么 `git status` 突然报 `not a git repository`」。
+
+### 为什么需要它
+
+这个工作环境每次恢复时，`.git/` 只保留内容寻址的历史（`objects/`、`refs/`、`packed-refs`、`ORIG_HEAD`），而 `HEAD`、`config`、`index`、`hooks`、`logs`、`info` 这些本地状态会被剥掉，`node_modules` 也一起没。0.27.7 和 0.27.8 两次发布都撞上了，每次都得手工按 refs 重建一遍。
+
+### 踩坑记录
+
+脚本必须是**纯 ASCII**。Windows PowerShell 5.1 读没有 UTF-8 BOM 的 `.ps1` 时按 ANSI（本机是 GBK）解码，任何非 ASCII 字符都会变成乱码并让解析器直接报错。第一版写了中文注释，用 `edit` 工具改一次就把 BOM 去掉了，脚本当场失效——所以现在的文件里 0 个非 ASCII 字节，随便怎么编辑都不会再犯。
+
+### Tests
+
+- 演练完整故障：把 `HEAD` / `config` / `index` / `refs/heads/main` 全部挪走 → `git status` 报 `fatal: not a git repository` → 跑一次 `git-heal.ps1` → 分支、HEAD、9 项未提交改动全部正确恢复，`git fsck` 无 error / missing / broken。
+- 健康路径：仓库完整时输出 `nothing to repair` 并刷新备份。
+
 ## [0.27.8] - 2026-12-28
 
 修 CI：`unit-tests` job 没装 devDependency，`sort-test.mjs` 一跑就 `ERR_MODULE_NOT_FOUND`。

@@ -303,6 +303,15 @@ ln -s "<本包路径>" "$DSH_HOME/profiles/web/node_modules/dsh-portfolio"
 先确认 `$DSH_HOME/profiles/<profile>/node_modules/dsh-portfolio` 到底指向哪儿：`dsh plugin add github:...` 装进来的是一份**解包好的快照拷贝**，你改本地仓库、跑 build，profile 里那份不会跟着变。看 `Get-Item ... | Select LinkType,Target`（Windows）或 `ls -l`（macOS / Linux）：`LinkType` 为空就是拷贝，得手动改成开发用的软链接 / Junction，指向你的工作副本（见[安装细节](#安装细节)）。最简单的判据是比对两处的 banner：`Get-Content <profile>
 ode_modulesdsh-portfoliolibclient.js -TotalCount 1` 里的版本号如果停在旧版本，说明加载的根本不是你以为的那份。改完再让宿主重载一次插件（设置里关掉再打开），浏览器刷新后版本号才会变。
 
+**为什么 `git status` 突然报 `not a git repository`？**
+不是仓库坏了。这个工作环境每次恢复时只保留 `.git` 里内容寻址的历史（`objects/`、`refs/`、`packed-refs`、`ORIG_HEAD`），而 `HEAD`、`config`、`index`、`hooks` 这些**本地状态**会被剥掉，`node_modules` 也一起没——工作区文件本身完好无损。跑一条命令就能修好：
+
+```powershell
+.\scripts\git-heal.ps1      # 或 npm run heal
+```
+
+它从 `%USERPROFILE%\.dsh\git-backup\<仓库名>` 取回 `HEAD` / `config`（那个目录刻意放在工作区之外，同一次恢复剥不掉它），用 `git reset --mixed HEAD` 从 HEAD + 工作区无损重建 `index`，再重新装好 `post-commit` 钩子——之后每次提交都会自动刷新那份备份。仓库健康时这条命令也会顺带刷新备份并确保钩子在，所以没事跑一下没有坏处。
+
 **支持港股、美股、期货吗？**
 不支持，只做 A 股：沪深京股票、ETF / 场内基金、可转债、LOF。
 
