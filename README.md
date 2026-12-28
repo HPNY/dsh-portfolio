@@ -310,7 +310,7 @@ ode_modulesdsh-portfoliolibclient.js -TotalCount 1` 里的版本号如果停在�
 .\scripts\git-heal.ps1      # 或 npm run heal
 ```
 
-它从 `%USERPROFILE%\.dsh\git-backup\<仓库名>` 取回 `HEAD` / `config`（那个目录刻意放在工作区之外，同一次恢复剥不掉它），用 `git reset --mixed HEAD` 从 HEAD + 工作区无损重建 `index`，再重新装好 `post-commit` 钩子——之后每次提交都会自动刷新那份备份。仓库健康时这条命令也会顺带刷新备份并确保钩子在，所以没事跑一下没有坏处。
+它从 `%USERPROFILE%\.dsh\git-backup\<仓库名>` 取回 `HEAD` / `config`（那个目录刻意放在工作区之外，同一次恢复剥不掉它），用 `git reset --mixed HEAD` 从 HEAD + 工作区无损重建 `index`，再重新装好 `post-commit` 钩子——之后每次提交都会自动刷新那份备份。仓库健康时这条命令也会顺带刷新备份并确保钩子在，所以没事跑一下没有坏处。同一次恢复还会清掉 `node_modules`（它在 `.gitignore` 里），所以脚本发现它不在时会自动跑一次 `npm ci`，并把结果写进摘要的 `deps:` 一行；只想修 git 的话加 `-SkipInstall`。
 
 **支持港股、美股、期货吗？**
 不支持，只做 A 股：沪深京股票、ETF / 场内基金、可转债、LOF。

@@ -27,6 +27,11 @@
     Only refresh the backup, never repair. Used by the post-commit hook.
 .PARAMETER Quiet
     No output. Used by the hook.
+.PARAMETER SkipInstall
+    Do not run npm ci when node_modules is missing. The same workspace restore
+    that strips the .git local state also deletes node_modules, so repairing
+    git and restoring dependencies are two halves of the same job; this switch
+    exists only for when you want the git half alone.
 .PARAMETER Origin
     origin URL used to rebuild config when there is no backup.
 .PARAMETER Upstream
@@ -42,6 +47,7 @@
 param(
     [switch]$Backup,
     [switch]$Quiet,
+    [switch]$SkipInstall,
     [string]$Origin = 'https://github.com/HPNY/dsh-portfolio.git',
     [string]$Upstream = 'https://github.com/SuCriss/dsh-leekbox.git',
     [string]$BackupRoot = (Join-Path $env:USERPROFILE '.dsh\git-backup')
@@ -99,6 +105,35 @@ function Install-Hooks {
     Set-Content -LiteralPath (Join-Path $hooksDir 'post-commit') -Value $body -Encoding ascii
 }
 
+function Ensure-Deps {
+    # node_modules is wiped by the very same restore that strips the .git local
+    # state, so leaving it to the user means the workspace is still broken right
+    # after a 'successful' repair. Install it here, but never silently: the
+    # status string goes into the summary and -SkipInstall turns it off.
+    if ($SkipInstall) { return 'skipped (-SkipInstall)' }
+    if (-not (Test-Path -LiteralPath (Join-Path $repo 'package-lock.json'))) {
+        return 'no package-lock.json; skipped'
+    }
+    if (Test-Path -LiteralPath (Join-Path $repo 'node_modules')) { return 'node_modules present' }
+    Write-Step 'node_modules is missing (same restore wipes it); running npm ci ...'
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = & npm ci 2>&1
+        $code = $LASTEXITCODE
+    } catch {
+        $ErrorActionPreference = $prev
+        return "npm not runnable: $($_.Exception.Message)"
+    }
+    $ErrorActionPreference = $prev
+    if ($code -ne 0) {
+        Write-Step 'npm ci FAILED; install dependencies manually:'
+        $out | Select-Object -Last 12 | ForEach-Object { Write-Step "  $_" }
+        return 'npm ci FAILED'
+    }
+    return 'npm ci done'
+}
+
 if (-not (Test-Path -LiteralPath $gitDir)) {
     throw "Cannot find $gitDir. This script repairs 'the .git directory is there but its local state was stripped'; if the whole directory is gone, clone again."
 }
@@ -116,6 +151,8 @@ if ($missing.Count -eq 0) {
     Install-Hooks
     Write-Step 'git local state is intact; nothing to repair.'
     Write-Step "backup dir: $backupDir (refreshed by the post-commit hook)"
+    Write-Step ''
+    Write-Step (Ensure-Deps)
     exit 0
 }
 
@@ -226,6 +263,8 @@ $dirty = @($probe | Where-Object { $_ -ne '' }).Count
 Install-Hooks
 $null = Save-Backup
 
+$depNote = Ensure-Deps
+
 Write-Step 'repair complete.'
 foreach ($r in $restored) { Write-Step "  - $r" }
 if ($missing -contains 'index') { Write-Step '  - index (rebuilt by git reset --mixed HEAD)' }
@@ -234,6 +273,6 @@ Write-Step "branch: $branch"
 Write-Step "HEAD:   $headLine"
 Write-Step "dirty:  $dirty"
 Write-Step "backup: $backupDir"
+Write-Step "deps:   $depNote"
 Write-Step ''
-Write-Step 'Note: node_modules is usually wiped by the same restore; run npm ci if needed.'
 exit 0

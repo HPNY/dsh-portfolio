@@ -3,6 +3,21 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.27.10] - 2026-12-28
+
+`npm run heal` 现在会把 `node_modules` 一起恢复。**没有用户可见的功能改动。**
+
+### Changed
+
+- **`scripts/git-heal.ps1` 自动补依赖**：同一次工作区恢复既剥掉 `.git` 本地状态，也删掉 `node_modules`（它在 `.gitignore` 里）。0.27.9 只修好了 git 那一半——修完还得手动 `npm ci`，等于没修完。现在脚本发现 `node_modules` 不在就自动跑一次 `npm ci`，并把结果写进摘要的 `deps:` 一行。
+- 新增 `-SkipInstall` 开关：只想要 git 那一半时用。
+- `-Backup`（`post-commit` 钩子走的分支）在装依赖之前就返回，提交路径不会碰依赖。
+
+### Tests
+
+- 两条路径都实测：`node_modules` 在 → 输出 `node_modules present`，不碰依赖；把 `node_modules` 整个挪走 → 自动 `npm ci`，装完 `esbuild` 就位，git 状态不受影响。
+- `npm run check` 全绿、`npm test` 31 个套件全过。
+
 ## [0.27.9] - 2026-12-28
 
 把 `.git` 本地状态纳入备份范围。**没有用户可见的功能改动**——这一版只加开发工具脚本、文档与版本号。
