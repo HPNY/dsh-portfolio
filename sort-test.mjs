@@ -240,7 +240,18 @@ check("基金快照按 order 排序并补齐未列出的持仓", fundSrc.include
 // 然后当普通函数调用 —— 这样断言的是真实元素树（类名/aria/箭头），
 // 而不是"源码里出现过某段字符串"。
 {
-	const { build } = await import("esbuild");
+	// 为什么非打包不可：table-sort.js 从裸包名 "react" 导入（真实运行时由宿主
+	// ModuleLoader 提供，Node 里没有这个包），直接 import 会 ERR_MODULE_NOT_FOUND。
+	// 打包时把 react / react-dom/client 别名指向 test-react-stub.mjs 绕开。
+	let build;
+	try {
+		({ build } = await import("esbuild"));
+	} catch {
+		// 不给原始堆栈：直接说清缺什么、为什么缺、怎么补。
+		console.error("  FAIL  SortableTh 渲染断言跑不了：找不到 esbuild");
+		console.error("        这是全仓唯一需要 node_modules 的测试。先跑一次 npm install。");
+		process.exit(1);
+	}
 	// 产物写到项目目录下（系统临时目录在沙箱里可能不可写），用完立刻删。
 	const outFile = fileURLToPath(new URL("./.render-bundle.tmp.mjs", import.meta.url));
 	await build({

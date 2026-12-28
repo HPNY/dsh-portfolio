@@ -100,8 +100,14 @@ jobs:
       # 这里曾经手抄了一份同样的列表，抄漏了三个（p0-position-alerts /
       # p0-minute-fflow / p1-f10-longhu）——它们在本地 npm test 里一直是绿的，
       # 却从没在 CI 上跑过。新增测试时不用再回来改这个文件。
-      # 测试全部无网络、且不需要 node_modules（client-bundle-test 只读产物），
-      # 所以本 job 不需要 npm ci。
+      # 测试全部无网络（所有上游 fetch 都打了桩），但**并非**不需要 node_modules：
+      # sort-test.mjs 的「组件渲染」一节要用 esbuild 把 src/client/table-sort.js
+      # 打成临时包（react 别名指向 test-react-stub.mjs），才能把组件当普通函数调用
+      # 并断言真实的元素树。这是全仓唯一在测试运行时真正用到 devDependency 的地方。
+      # v0.27.7 之前这里没装依赖，于是本地 31/31 绿、CI 上 sort-test 直接
+      # ERR_MODULE_NOT_FOUND——「本地绿 CI 红」的坑，加这行就是为了不再重演。
+      - name: Install devDependencies (esbuild, for sort-test render assertions)
+        run: npm ci
       - name: Run stubbed regression tests (no network)
         run: npm test
         shell: bash

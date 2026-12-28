@@ -281,7 +281,9 @@ ln -s "<本包路径>" "$DSH_HOME/profiles/web/node_modules/dsh-portfolio"
 
 ### 测试
 
-26 个测试套件（25 个 `*-test.mjs` + `verify-fixes.mjs`），由 `run-tests.mjs` **串行跑完全部**——单个套件失败不会静默跳过其余套件，最后统一给结论与失败清单。CI 分四个 job：语法检查、客户端产物重建后 `git diff` 必须为空、单测、manifest 校验。
+31 个测试套件（30 个 `*-test.mjs` + `verify-fixes.mjs`），由 `run-tests.mjs` **串行跑完全部**——单个套件失败不会静默跳过其余套件，最后统一给结论与失败清单。CI 分四个 job：语法检查、客户端产物重建后 `git diff` 必须为空、单测、manifest 校验。
+
+跑测试前先 `npm install`：绝大多数套件只读仓库文件和产物，不需要依赖，但 `sort-test.mjs` 的组件渲染断言要用 esbuild 把 `src/client/table-sort.js` 打成临时包（`react` 别名指向 `test-react-stub.mjs`）。少了它会明确报「找不到 esbuild」，不会静默跳过。
 
 ## 常见问题
 

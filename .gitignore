@@ -11,3 +11,6 @@ node_modules/
 
 # 一次性验收用的基准页（不是产物的一部分）
 .bench-tabs/
+
+# sort-test.mjs 渲染断言的临时打包产物（正常用完即删，异常中断会留下）
+.render-bundle.tmp.mjs

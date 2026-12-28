@@ -3,6 +3,26 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.27.8] - 2026-12-28
+
+修 CI：`unit-tests` job 没装 devDependency，`sort-test.mjs` 一跑就 `ERR_MODULE_NOT_FOUND`。
+**没有用户可见的功能改动**——这一版只动 CI 配置、测试自身的报错质量和 `.gitignore`。
+
+### Fixed
+
+- **CI 的 `unit-tests` job 补 `npm ci`**：这个 job 的注释一直写着「测试全部无网络、且不需要 node_modules，所以本 job 不需要 npm ci」——前半句对，后半句错。`sort-test.mjs` 的「组件渲染」一节要用 esbuild 把 `src/client/table-sort.js` 打成临时包（`react` 别名指向 `test-react-stub.mjs`），才能把组件当普通函数调用并断言真实元素树。这是全仓唯一在测试运行时真正用到 devDependency 的地方，于是本地 31/31 绿、CI 上这一个套件直接崩。注释已改成事实，并写明为什么会踩。
+- **`sort-test.mjs` 缺 esbuild 时给一句人话**：原来直接抛 `ERR_MODULE_NOT_FOUND` 堆栈，看不出是「没装依赖」还是「代码坏了」。现在 catch 住并打印「SortableTh 渲染断言跑不了：找不到 esbuild / 这是全仓唯一需要 node_modules 的测试。先跑一次 npm install。」，然后 `exit 1`——不静默跳过，也不假装通过。
+- **`.gitignore` 补 `.render-bundle.tmp.mjs`**：那个临时包正常用完即删，测试异常中断会留下脏文件。
+
+### Tests
+
+- 两条路径都实测过：esbuild 在 → `sort-test.mjs` 81 项全过；把 `node_modules/esbuild` 挪走 → 打印上面那句提示并 `exit 1`，挪回后恢复正常。
+- 全仓 `npm run check` 全绿、`npm test` 31 个套件通过 31、失败 0。
+
+### 备注
+
+- 本次不涉及 `src/client/*`，但版本号进了 `lib/client.js` 的 banner，产物已一并重建（313.0kb）。
+
 ## [0.27.7] - 2026-12-10
 
 价格小数位按标的类型走。用户的原话是「存在问题，ETF一般都是小数点后三位，但是目前插件中仅支持到小数点后两位，这样显示会一直四舍五入」。
